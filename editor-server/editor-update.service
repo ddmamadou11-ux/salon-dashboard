@@ -1,0 +1,7 @@
+[Unit]
+Description=Pull editor server updates from GitHub
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/editor/repo/editor-server/update.sh
+TimeoutStartSec=3600
