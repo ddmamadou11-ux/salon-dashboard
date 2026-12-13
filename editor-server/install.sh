@@ -3,6 +3,7 @@
 # Started by the setup script at first boot, and again by update.sh when this file changes.
 set -uo pipefail
 export DEBIAN_FRONTEND=noninteractive
+apt-get() { command apt-get -o DPkg::Lock::Timeout=600 "$@"; }   # wait if the system is updating itself
 
 REPO=/opt/editor/repo
 APP=$REPO/editor-server
@@ -57,7 +58,7 @@ fi
 step "web service"
 mkdir -p "$STATE"; chmod 755 "$STATE"
 IP=$(curl -fs -m 5 http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address || true)
-[ -z "$IP" ] && IP=$(hostname -I | awk '{print $1}')
+echo "$IP" | grep -qE '^[0-9]+(\.[0-9]+){3}$' || IP=$(hostname -I | tr ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+){3}$' | grep -vE '^(10|127|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.' | head -1)
 HOST="$(echo "$IP" | tr . -).sslip.io"
 echo "$HOST" > /etc/editor/host
 if ! command -v caddy >/dev/null; then
