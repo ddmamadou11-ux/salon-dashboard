@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const render = require('./render');
+const music = require('./music');
 
 const KEY = (process.env.EDITOR_KEY || '').trim();
 const KEY_OK = /^[A-Za-z0-9]{24,}$/.test(KEY);
@@ -193,6 +194,12 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
       const r = render.submit(body);
+      return send(res, r.code, r.body);
+    }
+    if (req.method === 'POST' && url.pathname === '/music/analyze') {
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await music.analyze(body);
       return send(res, r.code, r.body);
     }
     const m = url.pathname.match(/^\/render\/([A-Za-z0-9_-]{6,80})$/);
