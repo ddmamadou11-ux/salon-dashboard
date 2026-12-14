@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const render = require('./render');
 
 const KEY = (process.env.EDITOR_KEY || '').trim();
 const KEY_OK = /^[A-Za-z0-9]{24,}$/.test(KEY);
@@ -160,6 +161,22 @@ async function health(withTest) {
   };
 }
 
+function readBody(req, limit = 2 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { reject(new Error('body too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch { reject(new Error('body is not JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
 function send(res, code, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -172,6 +189,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/ping') return send(res, 200, { ok: true, key_set: KEY_OK });
     if (!sameKey(req.headers['x-editor-key'])) return send(res, 401, { ok: false, error: KEY_OK ? 'wrong key' : 'server password not set' });
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, await health(url.searchParams.get('test') === '1'));
+    if (req.method === 'POST' && url.pathname === '/render') {
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = render.submit(body);
+      return send(res, r.code, r.body);
+    }
+    const m = url.pathname.match(/^\/render\/([A-Za-z0-9_-]{6,80})$/);
+    if (req.method === 'GET' && m) {
+      const j = render.getJob(m[1]);
+      return j ? send(res, 200, j) : send(res, 404, { ok: false, error: 'no such job' });
+    }
     return send(res, 404, { ok: false, error: 'not found' });
   } catch (e) {
     return send(res, 500, { ok: false, error: String(e && e.message || e).slice(0, 300) });
