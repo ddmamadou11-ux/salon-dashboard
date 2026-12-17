@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const render = require('./render');
 const music = require('./music');
+const voice = require('./voice');   // 🎤 the owner's voice (doc 253)
 const clips = require('./clips');
 const review = require('./review');
 
@@ -220,6 +221,12 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
       const r = await review.copy(body);
+      return send(res, r.code, r.body);
+    }
+    if (req.method === 'POST' && url.pathname === '/voice/prepare') {   // 🎤 the owner's recording → a clean MP3 for ElevenLabs (doc 253)
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await voice.prepare(body);
       return send(res, r.code, r.body);
     }
     const m = url.pathname.match(/^\/render\/([A-Za-z0-9_-]{6,80})$/);
