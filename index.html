@@ -1257,7 +1257,18 @@ function stMusic(r){
           : '<div class="stw">Could not be read: ' + esc(s.error || '') + '</div>') +
       '<button class="sgo" data-mulink="' + esc(s.tiktok) + '">Listen on TikTok ›</button></div>';
   });
-  h += btn('songs', '🔥 Find new trending songs · about $0.10', songs$) + '</div>';
+  h += btn('songs', '🔥 Find new trending songs · about $0.10–0.30', songs$) + '</div>';
+  // 🔥 the whole chart (doc 252): every song read once for every client; the 🔥 Trending music choice in the Editor picks from it
+  var tc = d.trend_chart || {}, all = tc.songs || [], nReady = all.filter(function(s){ return s.status === 'ready'; }).length;
+  if (all.length) {
+    h += '<div class="card st"><div class="h2">📈 The whole Viral 50 this week</div><div class="muted">' + nReady + ' of ' + all.length + ' songs read' + (tc.week ? ' (week of ' + esc(tc.week) + ')' : '') + '. 🔥 Trending music in the Editor makes a new song in the style of the one that fits each video best, never the same one twice in 4 weeks.</div>' +
+      '<details><summary class="muted">Show all ' + all.length + '</summary>' + all.map(function(s){
+        var used = (s.used || []).map(function(u){ return '🔥 ' + u.title + ' (' + u.at + ')'; }).join(', ');
+        return '<div class="sts"><div class="stt">' + esc((s.rank ? '#' + s.rank + ' ' : '') + s.name + ' — ' + s.artist) + '</div>' +
+          (s.status === 'ready' ? '<div class="muted">' + esc([s.bpm ? s.bpm + ' BPM' : '', (s.genres || []).join(', '), s.mood, s.energy ? s.energy + ' energy' : '', s.vocals && s.vocals !== 'none' ? 'singing' : (s.vocals === 'none' ? 'no singing' : '')].filter(Boolean).join(' · ')) + '</div>' : '<div class="muted">Could not be read</div>') +
+          (used ? '<div>' + esc(used) + '</div>' : '') + '<button class="edchip" data-mulink="' + esc(s.tiktok) + '">TikTok ›</button></div>';
+      }).join('') + '</details></div>';
+  }
   if (open) muPollLater(slug);
   return h;
 }
@@ -1266,7 +1277,8 @@ function stMusic(r){
 var EDURL = N8N + '/webhook/dash-editor', ED = { d: {}, busy: {}, t: null, open: '', draft: '' };
 var EDCHIPS = ['Cut faster', 'Reveal later', 'Stronger first second', 'Bigger text', 'Less text', 'Shorter', 'Keep the real sound', 'More zoom', 'No zoom'];
 // 🎵 music chosen before the edit, so the cuts follow it (doc 251); voice and trending are the next steps
-var EDMUSIC = [['auto', '🧠 Let the editor choose'], ['voice', '🎤 My voice talking', 'soon'], ['sing', '🎶 AI song with singing'], ['instrumental', '🎹 AI music, no singing'], ['trend', '🔥 Trending music', 'soon']];
+// 🔥 trending (doc 252): a NEW song in the style of a matching song from this week's TikTok US Viral 50; the real song is never in the video
+var EDMUSIC = [['auto', '🧠 Let the editor choose'], ['voice', '🎤 My voice talking', 'soon'], ['sing', '🎶 AI song with singing'], ['instrumental', '🎹 AI music, no singing'], ['trend', '🔥 Trending music']];
 function edMusicLabel(k){ var m = EDMUSIC.filter(function(x){ return x[0] === k; })[0]; return m ? m[1] : ''; }
 function edMusicChips(cur, attr){ return '<div class="edchips">' + EDMUSIC.map(function(m){ return '<button class="edchip' + (cur === m[0] ? ' on' : '') + '" ' + attr + '="' + m[0] + '"' + (m[2] ? ' disabled' : '') + '>' + esc(m[1]) + (m[2] ? ' · soon' : '') + '</button>'; }).join('') + '</div>'; }
 function edPost(body){
@@ -1547,6 +1559,8 @@ function stEditor(r){
     if (v.reference) h += '<div class="muted">🎞 Like your reference' + (v.reference.summary ? ': ' + esc(v.reference.summary) : ' (' + esc(v.reference.name || '') + ')') + '</div>';
     if (v.template) h += '<div class="muted">⭐ Template: ' + esc(v.template) + '</div>';
     if (v.music_choice && v.music_choice !== 'auto') h += '<div class="muted">🎵 Music you chose: ' + esc(edMusicLabel(v.music_choice)) + '</div>';
+    if (v.trend_song && v.trend_song.title) h += '<div class="muted">🔥 Inspired by: ' + esc(v.trend_song.title + ' — ' + (v.trend_song.artist || '')) + (v.trend_song.rank ? ' (#' + esc(v.trend_song.rank) + ' on TikTok)' : '') + '. A new song in its style; the real one is not in the video.' +
+      (v.trend_song.tiktok ? ' <button class="edchip" data-mulink="' + esc(v.trend_song.tiktok) + '">Listen ›</button>' : '') + '</div>';
     if (v.change) h += '<div class="muted">✏️ Made from your change: “' + esc(v.change) + '”</div>';
     if (working) h += '<div class="stw">⏳ Working on your change: “' + esc(job.change || '') + '” (asked ' + job.minutes + ' min ago). The new version shows here and in Telegram.</div>';
     else if (job.status === 'failed') h += '<div class="stw">❌ The last edit stopped: ' + esc(job.error || 'unknown reason') + '</div>';
