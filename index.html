@@ -233,7 +233,7 @@ a{color:var(--blue)}
 .edbrain{border:2px solid var(--line,#e2ddd5);border-radius:12px;padding:8px 12px;margin-top:8px}.edbrain summary{cursor:pointer;font-weight:700}.edbrain div{margin-top:4px}
 .edq{border-left:4px solid var(--warn-f,#b7791f);background:var(--warn-b,#fbefd9);border-radius:10px;padding:8px 12px;margin-top:8px}.edq input{width:100%;box-sizing:border-box;border:2px solid var(--line,#e2ddd5);border-radius:10px;padding:8px;font-size:16px;font-family:inherit;margin-top:6px}
 .edsc{font-weight:800}.edsave{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}#ednewsavename{width:100%;box-sizing:border-box;border:1px solid var(--line,#e2ddd5);border-radius:10px;padding:8px;font:inherit}.ednf{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:4px 0;border-bottom:1px solid var(--line,#e2ddd5)}.ednf span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.edbar{height:8px;border-radius:99px;background:#eee8df;overflow:hidden;margin:2px 0 6px}.edbar i{display:block;height:100%;background:#2f7a46;transition:width .3s}#ednewtitle,#ednewwish{width:100%;box-sizing:border-box;border:1px solid var(--line,#e2ddd5);border-radius:10px;padding:8px;font:inherit;margin-top:8px}.edlogo{margin:8px 0;padding:10px;border-radius:12px;background:repeating-conic-gradient(#e9e4dc 0% 25%,#fff 0% 50%) 50%/16px 16px;text-align:center}.edlogo img{max-width:220px;max-height:110px}.edup{display:block;text-align:center;cursor:pointer}.edchip.on{border-color:var(--ink,#1d1b18);background:var(--ink,#1d1b18);color:#fff}.edprob{font-size:14px;margin:2px 0 0 8px}
-.edchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.edchip{border:1px solid var(--line,#e2ddd5);background:#fff;border-radius:999px;padding:6px 10px;font-size:14px;cursor:pointer}
+.edchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.edchip:disabled{opacity:.5;cursor:default}.edchip{border:1px solid var(--line,#e2ddd5);background:#fff;border-radius:999px;padding:6px 10px;font-size:14px;cursor:pointer}
 .sgo{margin-top:10px;width:100%;min-height:44px;border-radius:12px;border:2px solid var(--line,#e2ddd5);background:#fff;font-weight:700;font-size:16px;cursor:pointer}
 .svc{display:inline-block;margin:3px 4px 0 0;font-size:14px;padding:3px 8px;border-radius:999px;background:#ece7df}
 .svc.on{background:#dff0e3}
@@ -938,9 +938,11 @@ document.addEventListener('click', function(e){
   var cx = e.target.closest('[data-cc]'); if (cx) { e.stopPropagation(); ccAct(cx); return; }
   var mu = e.target.closest('[data-mu]'); if (mu) { e.stopPropagation(); muRun(mu); return; }
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
-  var eo = e.target.closest('[data-edopen]'); if (eo) { e.stopPropagation(); ED.open = ED.open === eo.getAttribute('data-edopen') ? '' : eo.getAttribute('data-edopen'); ED.draft = ''; stDraw(); var ta = document.getElementById('edtxt'); if (ta) ta.focus(); return; }
+  var eo = e.target.closest('[data-edopen]'); if (eo) { e.stopPropagation(); ED.open = ED.open === eo.getAttribute('data-edopen') ? '' : eo.getAttribute('data-edopen'); ED.draft = ''; ED.chgMusic = ''; stDraw(); var ta = document.getElementById('edtxt'); if (ta) ta.focus(); return; }
   var ec = e.target.closest('[data-edchip]'); if (ec) { e.stopPropagation(); var tx = document.getElementById('edtxt'); if (tx) { tx.value = (tx.value ? tx.value.replace(/[\s,.]*$/, '') + ', ' : '') + ec.getAttribute('data-edchip'); ED.draft = tx.value; tx.focus(); } return; }
   var es = e.target.closest('[data-edsend]'); if (es) { e.stopPropagation(); edChange(es); return; }
+  var enm = e.target.closest('[data-ednewmusic]'); if (enm) { e.stopPropagation(); var nwm = edNew(); if (!nwm.up && !enm.disabled) { nwm.music = enm.getAttribute('data-ednewmusic'); edRedraw(ST.pick); } return; }
+  var ecm = e.target.closest('[data-edchgmusic]'); if (ecm) { e.stopPropagation(); if (!ecm.disabled) { var txm = document.getElementById('edtxt'); if (txm) ED.draft = txm.value; ED.chgMusic = ED.chgMusic === ecm.getAttribute('data-edchgmusic') ? '' : ecm.getAttribute('data-edchgmusic'); stDraw(); } return; }
   var eq = e.target.closest('[data-edans]'); if (eq) { e.stopPropagation(); edAnswerQ(eq); return; }
   var el = e.target.closest('[data-edlogostyle]'); if (el) { e.stopPropagation(); edLogoStyle(el.getAttribute('data-edlogostyle')); return; }
   var eg = e.target.closest('[data-ednewgo]'); if (eg) { e.stopPropagation(); edNewGo(eg); return; }
@@ -1262,7 +1264,11 @@ function stMusic(r){
 // ---------- ✂️ Editor (Studio, S5, doc 235): each video's A / B / C, use one, or ask the Brain for a change in your own words ----------
 // Asks /webhook/dash-editor (V2·66 → Supabase dash_editor: Studio users only). Every pick and change is saved for the Brain to learn from (S6).
 var EDURL = N8N + '/webhook/dash-editor', ED = { d: {}, busy: {}, t: null, open: '', draft: '' };
-var EDCHIPS = ['Cut faster', 'Reveal later', 'Stronger first second', 'Bigger text', 'Less text', 'Shorter', 'Keep the real sound', 'Other music', 'More zoom', 'No zoom'];
+var EDCHIPS = ['Cut faster', 'Reveal later', 'Stronger first second', 'Bigger text', 'Less text', 'Shorter', 'Keep the real sound', 'More zoom', 'No zoom'];
+// 🎵 music chosen before the edit, so the cuts follow it (doc 251); voice and trending are the next steps
+var EDMUSIC = [['auto', '🧠 Let the editor choose'], ['voice', '🎤 My voice talking', 'soon'], ['sing', '🎶 AI song with singing'], ['instrumental', '🎹 AI music, no singing'], ['trend', '🔥 Trending music', 'soon']];
+function edMusicLabel(k){ var m = EDMUSIC.filter(function(x){ return x[0] === k; })[0]; return m ? m[1] : ''; }
+function edMusicChips(cur, attr){ return '<div class="edchips">' + EDMUSIC.map(function(m){ return '<button class="edchip' + (cur === m[0] ? ' on' : '') + '" ' + attr + '="' + m[0] + '"' + (m[2] ? ' disabled' : '') + '>' + esc(m[1]) + (m[2] ? ' · soon' : '') + '</button>'; }).join('') + '</div>'; }
 function edPost(body){
   var initData = tg && tg.initData;
   if (!initData) return Promise.resolve({ ok: false, error: 'not_in_telegram' });
@@ -1301,12 +1307,14 @@ function edPick(b){
 }
 function edChange(b){
   var slug = ST.pick, id = b.getAttribute('data-edsend'), lab = b.getAttribute('data-label'), tx = document.getElementById('edtxt');
-  var text = (tx && tx.value || '').trim();
-  if (text.length < 3) return stToast('Write what to change (3 characters or more).', true);
+  var text = (tx && tx.value || '').trim(), mus = ED.chgMusic || '';
+  if (mus) text = (text ? text.replace(/[\s,.]*$/, '') + '. ' : '') + '🎵 Music: ' + edMusicLabel(mus).replace(/^\S+\s/, '');
+  if (text.length < 3) return stToast('Write what to change (3 characters or more), or pick the music.', true);
+  text = text.slice(0, 300);
   if (!slug || ED.busy[slug]) return;
   stAsk('Ask the Brain to change version ' + lab + '?\n“' + text.slice(0, 120) + '”\nAbout $0.20 to $0.40 (Claude + Gemini, with the self-review), plus about $0.08 if a new song is made.', function(){
     ED.busy[slug] = true; b.disabled = true; b.textContent = 'Sending…';
-    edPost({ act: 'change', slug: slug, args: { edit_id: id, label: lab, text: text } }).then(function(r){ if (r && r.ok) { ED.open = ''; ED.draft = ''; } edAnswer(slug, r); });
+    edPost({ act: 'change', slug: slug, args: mus ? { edit_id: id, label: lab, text: text, music: mus } : { edit_id: id, label: lab, text: text } }).then(function(r){ if (r && r.ok) { ED.open = ''; ED.draft = ''; ED.chgMusic = ''; } edAnswer(slug, r); });
   });
 }
 function edAnswerQ(b){   // pro Brain: the owner answers one of the Brain's questions (a chip, or their own words)
@@ -1428,6 +1436,7 @@ function edNewCard(d){
     else h += '<button class="sgo" data-ednewref="1">🎞 Choose a reference video</button>';
     if (tps.length) h += '<div class="muted" style="margin-top:8px">…or use a style you saved:</div><div class="edchips">' + tps.map(function(t){ return '<button class="edchip' + (String(nw.tpl) === String(t.id) ? ' on' : '') + '" data-ednewtpl="' + esc(t.id) + '">⭐ ' + esc(t.name) + '</button>'; }).join('') + '</div>' +
       '<details><summary class="muted">Your templates</summary>' + tps.map(function(t){ return '<div class="ednf"><span>⭐ ' + esc(t.name) + ' <span class="muted">· ' + esc(edCut(t.summary || '', 70)) + (t.uses ? ' · used ' + t.uses + '×' : '') + '</span></span><button class="edchip" data-edtplrm="' + esc(t.id) + '" data-name="' + esc(t.name) + '">Remove</button></div>'; }).join('') + '</details>';
+    h += '<div class="muted" style="margin-top:10px">🎵 Music, chosen before the edit so the cuts follow it:</div>' + edMusicChips(nw.music || 'auto', 'data-ednewmusic');
     h += '<input id="ednewtitle" maxlength="80" placeholder="Name (optional), e.g. Retwist for Aisha" value="' + esc(nw.title) + '">' +
       '<textarea id="ednewwish" maxlength="500" rows="3" placeholder="What do you want? (optional) e.g. fast cuts, white text, slow motion on the reveal, end on the salon name">' + esc(nw.wish) + '</textarea>' +
       '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $0.25–0.45</button>';
@@ -1435,7 +1444,7 @@ function edNewCard(d){
   list.forEach(function(n){
     var j = n.job || {}, st = n.status === 'failed' || j.status === 'failed' ? '❌ Stopped: ' + esc(j.error || 'unknown reason')
       : n.status === 'uploading' ? '⚠️ Upload not finished' : '⏳ Editing… ' + (j.minutes != null ? '(asked ' + j.minutes + ' min ago) ' : '') + 'the 3 versions show here and in Telegram.';
-    h += '<div class="sts"><div class="stt">🎬 ' + esc(n.title) + '</div><div class="muted">' + esc(n.at) + ' · ' + n.clips + ' clip' + (n.clips > 1 ? 's' : '') + (n.wish ? ' · “' + esc(edCut(n.wish, 90)) + '”' : '') + '</div><div class="muted">' + st + '</div></div>';
+    h += '<div class="sts"><div class="stt">🎬 ' + esc(n.title) + '</div><div class="muted">' + esc(n.at) + ' · ' + n.clips + ' clip' + (n.clips > 1 ? 's' : '') + (n.wish ? ' · “' + esc(edCut(n.wish, 90)) + '”' : '') + (n.music_choice && n.music_choice !== 'auto' ? ' · ' + esc(edMusicLabel(n.music_choice)) : '') + '</div><div class="muted">' + st + '</div></div>';
   });
   return h + '</div>';
 }
@@ -1452,9 +1461,9 @@ function edNewGo(){
   var slug = ST.pick, nw = edNew(); if (!slug || nw.up || ED.busy[slug]) return;
   if (!nw.files.length) return stToast('Choose the clips first.', true);
   var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
-  stAsk('Edit ' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' (' + edMB(tot) + ')' + (nw.ref ? ' like your reference' + (nw.save ? ', saved as a template' : '') : nw.tpl ? ' with your template' : '') + '?\nKeep this page open while they upload. The 3 versions come in about 5 to 10 minutes.\nAbout $0.25–0.45, plus $0.08 if a song is made.', function(){
+  stAsk('Edit ' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' (' + edMB(tot) + ')' + (nw.ref ? ' like your reference' + (nw.save ? ', saved as a template' : '') : nw.tpl ? ' with your template' : '') + (nw.music && nw.music !== 'auto' ? ', music: ' + edMusicLabel(nw.music) : '') + '?\nKeep this page open while they upload. The 3 versions come in about 5 to 10 minutes.\nAbout $0.25–0.45, plus $0.08 if a song is made.', function(){
     var clipsN = nw.files.length, ref = nw.ref, files = nw.files.slice().concat(ref ? [ref] : []), meta = files.map(function(f){ return { name: f.name, mime: edMime(f), bytes: String(f.size) }; });
-    var args = { title: nw.title.trim(), wish: nw.wish.trim(), files: meta.slice(0, clipsN) };
+    var args = { title: nw.title.trim(), wish: nw.wish.trim(), files: meta.slice(0, clipsN), music: nw.music || 'auto' };
     if (ref) { args.ref = meta[clipsN]; if (nw.save) args.save_as = ((nw.saveName || '').trim() || (nw.title || '').trim() || ref.name.replace(/\.[^.]+$/, '')).slice(0, 60); }
     else if (nw.tpl) args.template_id = String(nw.tpl);
     nw.up = { files: files, pct: [], done: [], stop: false }; ED.busy[slug] = true; edRedraw(slug);
@@ -1466,7 +1475,7 @@ function edNewGo(){
         if (i >= files.length) {
           var n = nw.up.done.slice(0, clipsN).filter(function(x){ return x === true; }).length;
           if (!n) return edPost({ act: 'new_cancel', slug: slug, args: { project_id: pid } }).then(function(){ nw.up = null; edAnswer(slug, { ok: false, msg: 'No clip could be uploaded. Check your connection and try again.', data: (ED.d[slug] || {}).d }); });
-          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.save = false; nw.saveName = ''; nw.tpl = ''; } edAnswer(slug, r3); });
+          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; } edAnswer(slug, r3); });
         }
         var k = i++;
         edPut(r.uploads[k].put_url, files[k], meta[k].mime, function(p){ if (p - (nw.up.pct[k] || 0) >= 4 || p === 100) { nw.up.pct[k] = p; edRedraw(slug); } }).then(function(ok){ nw.up.done[k] = ok; nw.up.pct[k] = ok ? 100 : (nw.up.pct[k] || 0); edRedraw(slug); next(); });
@@ -1537,6 +1546,7 @@ function stEditor(r){
     if (v.new_edit && v.wish && !v.change) h += '<div class="muted">✍️ You asked: “' + esc(v.wish) + '”</div>';
     if (v.reference) h += '<div class="muted">🎞 Like your reference' + (v.reference.summary ? ': ' + esc(v.reference.summary) : ' (' + esc(v.reference.name || '') + ')') + '</div>';
     if (v.template) h += '<div class="muted">⭐ Template: ' + esc(v.template) + '</div>';
+    if (v.music_choice && v.music_choice !== 'auto') h += '<div class="muted">🎵 Music you chose: ' + esc(edMusicLabel(v.music_choice)) + '</div>';
     if (v.change) h += '<div class="muted">✏️ Made from your change: “' + esc(v.change) + '”</div>';
     if (working) h += '<div class="stw">⏳ Working on your change: “' + esc(job.change || '') + '” (asked ' + job.minutes + ' min ago). The new version shows here and in Telegram.</div>';
     else if (job.status === 'failed') h += '<div class="stw">❌ The last edit stopped: ' + esc(job.error || 'unknown reason') + '</div>';
@@ -1561,6 +1571,7 @@ function stEditor(r){
       if (x.video_url && !used) h += '<button class="sgo pri" data-edpick="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '"' + (working ? ' disabled' : '') + '>✅ Use ' + esc(x.label) + '</button>';
       if (x.video_url) h += '<button class="sgo" data-edopen="' + esc(key) + '"' + (working ? ' disabled' : '') + '>✏️ Change ' + esc(x.label) + (ED.open === key ? ' ▲' : '') + '</button>';
       if (ED.open === key) h += '<div class="edbox"><div class="edchips">' + EDCHIPS.map(function(c){ return '<button class="edchip" data-edchip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
+        '<div class="muted">🎵 Other music (optional; the whole version is cut again to match it):</div>' + edMusicChips(ED.chgMusic || '', 'data-edchgmusic') +
         '<textarea id="edtxt" maxlength="300" rows="3" placeholder="What should change? For example: open on the car turning, keep the engine sound, text in French">' + esc(ED.draft) + '</textarea>' +
         '<button class="sgo pri" data-edsend="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '">Send to the Brain · about $0.20–0.40</button></div>';
       h += '</div>';
