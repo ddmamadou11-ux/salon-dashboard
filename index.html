@@ -1078,6 +1078,7 @@ document.addEventListener('click', function(e){
   var cx = e.target.closest('[data-cc]'); if (cx) { e.stopPropagation(); ccAct(cx); return; }
   var mu = e.target.closest('[data-mu]'); if (mu) { e.stopPropagation(); muRun(mu); return; }
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
+  var eq = e.target.closest('[data-edpost]'); if (eq) { e.stopPropagation(); edSendPost(eq); return; }
   var eo = e.target.closest('[data-edopen]'); if (eo) { e.stopPropagation(); ED.open = ED.open === eo.getAttribute('data-edopen') ? '' : eo.getAttribute('data-edopen'); ED.draft = ''; ED.chgMusic = ''; stDraw(); var ta = document.getElementById('edtxt'); if (ta) ta.focus(); return; }
   var ec = e.target.closest('[data-edchip]'); if (ec) { e.stopPropagation(); var tx = document.getElementById('edtxt'); if (tx) { tx.value = (tx.value ? tx.value.replace(/[\s,.]*$/, '') + ', ' : '') + ec.getAttribute('data-edchip'); ED.draft = tx.value; tx.focus(); } return; }
   var es = e.target.closest('[data-edsend]'); if (es) { e.stopPropagation(); edChange(es); return; }
@@ -1432,7 +1433,7 @@ function edPost(body){
 }
 function edHere(slug){ return ST.on && ST.tab === 'editor' && ST.pick === slug; }
 function edRedraw(slug){ if (ED.picking) return; if (edHere(slug)) { var y = window.scrollY || 0; stDraw(); window.scrollTo(0, y); } }
-function edWorking(d){ return (d.videos || []).concat(d.new_edits || []).some(function(v){ return v.job && (v.job.status === 'queued' || v.job.status === 'working'); }); }
+function edWorking(d){ return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
 function edLoad(slug){
   if (ED.busy[slug]) return; ED.busy[slug] = true;
   edPost({ act: 'view', slug: slug }).then(function(r){
@@ -1450,6 +1451,35 @@ function edAnswer(slug, r){
   if (r && r.data) ED.d[slug] = { at: Date.now(), d: r.data };
   stToast((r && (r.msg || r.hint || ERR[r.error])) || 'No connection right now. Nothing was changed.', !(r && r.ok));
   edRedraw(slug); edPollLater(slug);
+}
+// 📤 Send to posting (doc 256): the version in use goes into the client's To Post folder, then the normal posting line posts it
+var EDAPP = { tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube' };
+function edApps(a){ return (a || []).map(function(x){ return EDAPP[x] || x; }).join(', '); }
+function edPosting(v, d, working){
+  var P = v.posting, h = '';
+  if (P) {
+    var was = P.same_version ? '' : ' (an earlier version of this video)', w = P.drive_url ? ' <button class="edchip" data-mulink="' + esc(P.drive_url) + '">Watch in Drive ›</button>' : '';
+    if (P.status === 'queued' || P.status === 'copying') h = '<div class="stw">📤 Being copied to the To Post folder' + esc(was) + '… sent by ' + esc(P.by || 'Studio') + ' · ' + esc(P.at || '') + (P.error ? '. Last try: ' + esc(P.error) : '') + '</div>';
+    else if (P.status === 'failed') h = '<div class="stw">⚠️ Could not copy it to the To Post folder' + esc(was) + ': ' + esc(P.error || 'unknown reason') + '. Nothing was posted.</div>' +
+      (v.video_url && !working && d.can_post ? '<button class="sgo pri" data-edpost="' + esc(v.edit_id) + '" data-label="' + esc(v.chosen || 'A') + '">📤 Send to posting again</button>' : '');
+    else if (P.posted && P.posted.length) h = '<div class="sts">✅ Posted on ' + esc(edApps(P.posted)) + esc(was) + ' · ' + esc(P.posted_at || '') + (P.failed && P.failed.length ? '<div class="muted">⚠️ Not on ' + esc(edApps(P.failed)) + ' (the reason is in Studio Control)</div>' : '') + w + '</div>';
+    else if (P.failed && P.failed.length) h = '<div class="stw">⚠️ Posting failed on ' + esc(edApps(P.failed)) + esc(was) + '. The reason is in Studio Control; the video stays in the posting line.' + w + '</div>';
+    else if (P.read) h = '<div class="sts">📤 In the posting line' + esc(was) + ': posts at the next posting time, with captions written as usual.' + w + '</div>';
+    else if (P.in_library) h = '<div class="sts">📤 In the posting line' + esc(was) + ': the video is being read (within the hour), then it posts at the next posting time.' + w + '</div>';
+    else h = '<div class="sts">📤 In the To Post folder' + esc(was) + ': picked up within 30 minutes, then it posts at the next posting time.' + w + '</div>';
+    return h;
+  }
+  if (!v.video_url) return '';
+  if (!d.can_post) return '<div class="muted">📤 No To Post folder in Drive is set for this business, so videos cannot be sent to posting yet.</div>';
+  return '<button class="sgo pri" data-edpost="' + esc(v.edit_id) + '" data-label="' + esc(v.chosen || 'A') + '"' + (working ? ' disabled' : '') + '>📤 Send version ' + esc(v.chosen || 'A') + ' to posting</button>';
+}
+function edSendPost(b){
+  var slug = ST.pick, id = b.getAttribute('data-edpost'), lab = b.getAttribute('data-label');
+  if (!slug || ED.busy[slug]) return;
+  stAsk('Send version ' + lab + ' to posting? It goes into this business\'s To Post folder and posts at their next posting time, with captions written as usual. It cannot be changed after that.', function(){
+    ED.busy[slug] = true; b.disabled = true; b.textContent = 'Sending…';
+    edPost({ act: 'post', slug: slug, args: { edit_id: id } }).then(function(r){ edAnswer(slug, r); });
+  });
 }
 function edPick(b){
   var slug = ST.pick, id = b.getAttribute('data-edpick'), lab = b.getAttribute('data-label');
@@ -1707,6 +1737,7 @@ function stEditor(r){
     if (v.change) h += '<div class="muted">✏️ Made from your change: “' + esc(v.change) + '”</div>';
     if (working) h += '<div class="stw">⏳ Working on your change: “' + esc(job.change || '') + '” (asked ' + job.minutes + ' min ago). The new version shows here and in Telegram.</div>';
     else if (job.status === 'failed') h += '<div class="stw">❌ The last edit stopped: ' + esc(job.error || 'unknown reason') + '</div>';
+    h += edPosting(v, d, working);
     h += edThink(v);
     var vs = v.versions && v.versions.length ? v.versions : [{ label: v.chosen || 'A', video_url: v.video_url, seconds: v.seconds, idea: '' }];
     h += '<div class="edgrid">' + vs.map(function(x){
