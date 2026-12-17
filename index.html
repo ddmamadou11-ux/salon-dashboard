@@ -204,6 +204,12 @@ a{color:var(--blue)}
 .acc .accbtn.add{background:#fff;color:var(--ink,#1d1b18);border:2px solid var(--line,#e2ddd5)}
 .acc .accbtn[disabled]{opacity:.6}
 .acc .acchint{margin-top:8px;font-size:15px}
+.vo .vobtn{border:0;border-radius:12px;background:var(--ink,#1d1b18);color:#fff;font-size:16px;font-weight:600;min-height:48px;padding:0 16px;margin:6px 6px 0 0;cursor:pointer}
+.vo .vobtn.alt{background:#fff;color:var(--ink,#1d1b18);border:2px solid var(--line,#e2ddd5)}
+.vo .vobtn[disabled]{opacity:.5}
+.vo .voread{background:#faf7f2;border-radius:12px;padding:12px;font-size:17px;line-height:1.5;margin-top:8px}
+.vo label.vook{display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:16px}.vo label.vook input{width:22px;height:22px;margin-top:2px;flex:none}
+.vo .vorec{color:#b3261e;font-weight:700;font-size:18px;margin-top:8px}.vo audio{width:100%;margin-top:8px}.vo .vohint{margin-top:8px;font-size:15px}
 .acc .accsub{margin-top:14px}
 .card.sys{background:#F1EEE8}
 .card.sys.bad{border-color:#E7B3A9}
@@ -689,8 +695,8 @@ R.rivals = function(d){
   return h;
 };
 R.settings = function(d){
-  setTimeout(accLoad, 0);
-  var h = accCard() + '<div class="card"><div class="h2">Text messages</div><div>' + esc((d.texting || {}).state) + (d.texting && d.texting.number ? ' · ' + esc(d.texting.number) : '') + '</div>' +
+  setTimeout(accLoad, 0); setTimeout(voLoad, 0);
+  var h = accCard() + voCard() + '<div class="card"><div class="h2">Text messages</div><div>' + esc((d.texting || {}).state) + (d.texting && d.texting.number ? ' · ' + esc(d.texting.number) : '') + '</div>' +
     '<div class="h2">Square</div><div>' + esc((d.square || {}).state) + '</div>' + (d.paused ? '<div>' + pill('The AI front desk is paused', 'bad') + '</div>' : '') + '</div>';
   (d.switches || []).forEach(function(g){
     h += '<div class="card"><div class="h2">' + esc(g.group) + '</div>';
@@ -700,6 +706,140 @@ R.settings = function(d){
   });
   return h;
 };
+// ---------- 🎤 Your voice for videos (doc 253): the owner agrees, reads a short text (or uploads a voice memo); ElevenLabs copies the voice ----------
+// Asks /webhook/dash-voice (V2·68 → Supabase voice_gate: only the business's own people; only the owner records). The recording goes straight
+// into a private storage place with a one-time link, is turned into a clean MP3, copied, then deleted. 🗑 deletes the voice everywhere.
+var VOURL = N8N + '/webhook/dash-owner-voice';   // (dash-voice is V2·50's live-call key)
+var VO = {};   // slug → { card, busy, hint, ok, rec: {blob, mime, seconds, url, name}, live: {mr, stream, t0, timer} }
+function voPost(body){
+  var initData = tg && tg.initData;
+  if (!initData) return Promise.resolve({ ok: false, error: 'not_in_telegram' });
+  body.init_data = initData; body.slug = S.slug;
+  return fetch(VOURL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json(); }).catch(function(){ return { ok: false, error: 'network' }; });
+}
+function voMMSS(t){ t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+function voCard(){
+  var v = VO[S.slug] || {}, c = v.card;
+  var h = '<div class="card vo" id="vocard"><div class="h2">🎤 Your voice for videos</div>';
+  if (!c) return h + '<div class="muted">' + esc(v.hint || 'Checking…') + '</div></div>';
+  if (c.state === 'ready') {
+    h += '<div>✅ Your voice is ready' + (c.by ? ' · recorded by ' + esc(c.by) : '') + (c.at ? ' on ' + esc(c.at) : '') + (c.seconds ? ' (' + esc(c.seconds) + ' s)' : '') + '.</div>' +
+      '<div class="muted">Videos made with “🎤 My voice talking” are read in your voice. It is used only for ' + esc(c.business) + ' videos.</div>';
+    if (c.can_delete) h += '<button class="vobtn alt" data-vo="remove"' + (v.busy ? ' disabled' : '') + '>🗑 Delete my voice</button>';
+  } else if (c.state === 'cloning' || c.state === 'removing' || v.busy === 'go') {
+    h += '<div>⏳ ' + (c.state === 'removing' ? 'Deleting your voice…' : 'Making your voice… about 30 seconds.') + '</div>';
+  } else if (!c.can_record) {
+    h += '<div class="muted">Only the owner can set up the voice for ' + esc(c.business) + '’s videos.</div>';
+  } else {
+    if (c.state === 'failed') h += '<div class="stw">❌ The last try did not work: ' + esc(c.error || 'unknown reason') + '. Please record again.</div>';
+    h += '<div class="muted">Record yourself once. Then the studio can make videos where you talk, in your own voice. A quiet room and your phone close to your mouth give the best result.</div>' +
+      '<label class="vook"><input type="checkbox" id="vook"' + (v.ok ? ' checked' : '') + '> <span>' + esc(c.consent_text) + '</span></label>';
+    var rec = v.rec, live = v.live;
+    if (live) {
+      h += '<div class="vorec">● Recording… ' + voMMSS((Date.now() - live.t0) / 1000) + '</div><div class="muted">Read the text below in your normal voice. 1 to 2 minutes is best.</div>' +
+        '<button class="vobtn" data-vo="stop">■ Stop</button>';
+    } else if (rec) {
+      h += '<div class="vohint">' + esc(rec.name || 'Your recording') + (rec.seconds ? ' · ' + voMMSS(rec.seconds) : '') + '</div><audio controls src="' + esc(rec.url) + '"></audio>' +
+        '<button class="vobtn" data-vo="use"' + (v.busy ? ' disabled' : '') + '>✅ Use this recording</button><button class="vobtn alt" data-vo="again"' + (v.busy ? ' disabled' : '') + '>↺ Record again</button>';
+    } else {
+      h += '<button class="vobtn" data-vo="record">● Record</button><button class="vobtn alt" data-vo="file">📎 Upload a voice memo</button><input type="file" id="vofile" accept="audio/*,.m4a,.mp3,.wav,.ogg,.webm" hidden>';
+    }
+    if (v.busy === 'upload') h += '<div class="vohint voprog">⬆️ Sending your recording… ' + (v.pct || 0) + '%</div>';
+    h += '<div class="muted" style="margin-top:10px">Read this out loud:</div><div class="voread">' + esc(c.read_text) + '</div>';
+  }
+  if (v.hint) h += '<div class="vohint">' + esc(v.hint) + '</div>';
+  return h + '</div>';
+}
+function voPaint(){ var e = $('vocard'); if (e) e.outerHTML = voCard(); }
+function voLoad(){
+  var slug0 = S.slug, v = VO[slug0] || (VO[slug0] = {});
+  if (!slug0 || v.loading || v.live || v.busy) return;
+  v.loading = true;
+  voPost({ op: 'view' }).then(function(r){
+    v.loading = false;
+    if (r && r.ok && r.card) v.card = r.card; else v.hint = (r && (r.hint || ERR[r.error])) || 'Could not check your voice right now. Try again in a minute.';
+    if (S.slug === slug0 && S.tab === 'settings') voPaint();
+  });
+}
+function voPickMime(){
+  var m = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (var i = 0; i < m.length; i++) { try { if (window.MediaRecorder && MediaRecorder.isTypeSupported(m[i])) return m[i]; } catch (e) {} }
+  return '';
+}
+function voStartRec(){
+  var slug0 = S.slug, v = VO[slug0];
+  if (!navigator.mediaDevices || !window.MediaRecorder) { v.hint = 'This phone cannot record here. Use 📎 Upload a voice memo instead.'; return voPaint(); }
+  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).then(function(stream){
+    var mime = voPickMime(), chunks = [], mr;
+    try { mr = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 128000 }) : new MediaRecorder(stream); } catch (e) { mr = new MediaRecorder(stream); }
+    mr.ondataavailable = function(e){ if (e.data && e.data.size) chunks.push(e.data); };
+    mr.onstop = function(){
+      stream.getTracks().forEach(function(t){ t.stop(); });
+      var live = v.live; clearInterval(live && live.timer); v.live = null;
+      var type = (mr.mimeType || mime || 'audio/webm'), blob = new Blob(chunks, { type: type });
+      v.rec = { blob: blob, mime: type, seconds: Math.round((Date.now() - live.t0) / 100) / 10, url: URL.createObjectURL(blob), name: 'Your recording' };
+      if (S.slug === slug0) voPaint();
+    };
+    mr.start(1000);
+    v.hint = ''; v.live = { mr: mr, stream: stream, t0: Date.now(), timer: setInterval(function(){
+      if (!v.live) return; if (Date.now() - v.live.t0 > 180000) { v.live.mr.stop(); return; }
+      var e = document.querySelector('#vocard .vorec'); if (e) e.textContent = '● Recording… ' + voMMSS((Date.now() - v.live.t0) / 1000); }, 500) };
+    voPaint();
+  }).catch(function(err){ v.hint = 'The microphone could not be used (' + ((err && err.name) || 'blocked') + '). Allow it for Telegram, or use 📎 Upload a voice memo.'; voPaint(); });
+}
+function voUse(){
+  var slug0 = S.slug, v = VO[slug0], rec = v.rec;
+  if (!rec) return;
+  if (!v.ok) { v.hint = 'Please tick the box to agree first.'; return voPaint(); }
+  if (rec.seconds && rec.seconds < 30) { v.hint = 'Please record at least 30 seconds (1 to 2 minutes is best).'; return voPaint(); }
+  stAsk('Use this recording to make your voice for ' + (v.card.business || 'your') + ' videos? It is copied by ElevenLabs, then the recording is deleted. You can delete your voice any time here.', function(){
+    v.busy = 'upload'; v.pct = 0; v.hint = ''; voPaint();
+    var base = String(rec.mime || rec.blob.type || 'audio/webm').split(';')[0];
+    voPost({ op: 'start', args: { consent: true, mime: rec.mime || base, bytes: String(rec.blob.size), seconds: rec.seconds ? String(rec.seconds) : '' } }).then(function(r){
+      if (!(r && r.ok && r.put_url)) { v.busy = false; v.hint = (r && (r.msg || r.hint || ERR[r.error])) || 'Could not start. Try again.'; if (r && r.card) v.card = r.card; return voPaint(); }
+      var x = new XMLHttpRequest(); x.open('PUT', r.put_url); x.setRequestHeader('Content-Type', base); x.setRequestHeader('x-upsert', 'true');
+      x.upload.onprogress = function(e){ if (e.lengthComputable) { v.pct = Math.round(100 * e.loaded / e.total); var el = document.querySelector('#vocard .voprog'); if (el) el.textContent = '⬆️ Sending your recording… ' + v.pct + '%'; } };
+      x.onload = function(){
+        if (x.status < 200 || x.status >= 300) { v.busy = false; v.hint = 'The recording could not be sent (' + x.status + '). Try again.'; return voPaint(); }
+        v.busy = 'go'; voPaint();
+        voPost({ op: 'go' }).then(function(r2){
+          v.busy = false;
+          if (r2 && r2.card) v.card = r2.card;
+          v.hint = (r2 && (r2.msg || r2.hint || ERR[r2.error])) || 'No answer. Check again in a minute.';
+          if (r2 && r2.ok && r2.card && r2.card.state === 'ready') { try { URL.revokeObjectURL(rec.url); } catch (e) {} v.rec = null; v.ok = false; }
+          if (S.slug === slug0) voPaint();
+        });
+      };
+      x.onerror = function(){ v.busy = false; v.hint = 'The recording could not be sent. Check your connection and try again.'; voPaint(); };
+      x.send(rec.blob);
+    });
+  });
+}
+document.addEventListener('change', function(e){
+  if (e.target && e.target.id === 'vook') { var v = VO[S.slug]; if (v) { v.ok = !!e.target.checked; if (v.hint === 'Please tick the box to agree first.') { v.hint = ''; voPaint(); } } return; }
+  if (e.target && e.target.id === 'vofile') {
+    var f = e.target.files && e.target.files[0], v2 = VO[S.slug]; if (!f || !v2) return;
+    if (f.size > 25 * 1024 * 1024) { v2.hint = 'This file is over 25 MB. Use a shorter memo (1 to 2 minutes).'; return voPaint(); }
+    var url = URL.createObjectURL(f), a = new Audio(); a.preload = 'metadata';
+    var done = function(sec){ v2.rec = { blob: f, mime: f.type || 'audio/mp4', seconds: sec, url: url, name: f.name }; v2.hint = ''; voPaint(); };
+    a.onloadedmetadata = function(){ done(isFinite(a.duration) ? Math.round(a.duration * 10) / 10 : 0); }; a.onerror = function(){ done(0); }; a.src = url;
+  }
+});
+document.addEventListener('click', function(e){
+  var b = e.target.closest('[data-vo]'); if (!b) return;
+  e.stopPropagation();
+  var w = b.getAttribute('data-vo'), v = VO[S.slug]; if (!v) return;
+  if (w === 'record') return voStartRec();
+  if (w === 'stop') { if (v.live) v.live.mr.stop(); return; }
+  if (w === 'file') { var fi = $('vofile'); if (fi) fi.click(); return; }
+  if (w === 'again') { if (v.rec) { try { URL.revokeObjectURL(v.rec.url); } catch (x) {} } v.rec = null; v.hint = ''; return voPaint(); }
+  if (w === 'use') return voUse();
+  if (w === 'remove') return stAsk('Delete your voice? Videos can no longer be read in your voice until you record again.', function(){
+    v.busy = 'remove'; v.hint = ''; voPaint();
+    voPost({ op: 'remove' }).then(function(r){ v.busy = false; if (r && r.card) v.card = r.card; v.hint = (r && (r.msg || r.hint || ERR[r.error])) || 'No answer. Check again in a minute.'; voPaint(); });
+  });
+});
 // ---------- 🔌 Your accounts (doc 188f): every posting app and ads account, live from Zernio, with Reconnect / Connect ----------
 // Asks /webhook/dash-accounts (V2·51). The answer is kept for 60 s per business so going back and forth does not ask Zernio again.
 var ACCURL = N8N + '/webhook/dash-accounts';
