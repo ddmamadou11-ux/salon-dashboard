@@ -85,6 +85,12 @@ function validate(b) {
   if (total > 240) errs.push('total length over 240 s');
   if (c.overlays && (!Array.isArray(c.overlays) || c.overlays.length > 50)) errs.push('overlays: at most 50');
   if (c.music && !isHttps(c.music.audioUrl)) errs.push('music.audioUrl must be an https link');
+  // 🎤 the owner's voice-over (doc 254): one audio file read by ElevenLabs, placed at a second of the video
+  if (c.voiceover !== undefined) {
+    if (!c.voiceover || !isHttps(c.voiceover.audioUrl)) errs.push('voiceover.audioUrl must be an https link');
+    else if (!(Number(c.voiceover.startAtSeconds || 0) >= 0 && Number(c.voiceover.startAtSeconds || 0) <= 60) || !(Number(c.voiceover.volume === undefined ? 1 : c.voiceover.volume) >= 0 && Number(c.voiceover.volume === undefined ? 1 : c.voiceover.volume) <= 2)) errs.push('voiceover: startAtSeconds 0-60, volume 0-2');
+  }
+  if (c.captions && c.captions.words !== undefined && (!Array.isArray(c.captions.words) || c.captions.words.length > 400)) errs.push('captions.words: a list of at most 400 words');
   if (c.logo && (typeof c.logo.b64 !== 'string' || !/^[A-Za-z0-9+/=]{100,1400000}$/.test(c.logo.b64) || !['image/png', 'image/jpeg', 'image/webp'].includes(c.logo.mime))) errs.push('logo: b64 (base64, up to about 1 MB) and mime png / jpeg / webp');
   if (c.fx !== undefined) {   // T4 (doc 246): the video's look and beat effects
     if (!c.fx || typeof c.fx !== 'object' || Array.isArray(c.fx)) errs.push('fx must be an object');
@@ -548,7 +554,6 @@ async function processJob(j) {
   const scenes = c.scenes.map((s) => ({ ...s, duration: Number(s.duration), type: s.type || 'video' }));
   const total = round(scenes.reduce((a, s) => a + s.duration, 0));
   const hasBed = !!(c.music || c.voiceover);
-  if (c.voiceover) j.warnings.push('voiceover is not supported yet; left out');
   if (c.captions && c.captions.style && !['none', 'words'].includes(c.captions.style)) j.warnings.push('captions: only word-by-word captions are supported; left out');
 
   // 1. download every distinct file once
@@ -556,6 +561,7 @@ async function processJob(j) {
   const files = new Map();
   const want = [...scenes.map((s) => s.source), ...scenes.filter((s) => s.split && s.split.source).map((s) => s.split.source)];
   if (c.music) want.push(c.music.audioUrl);
+  if (c.voiceover) want.push(c.voiceover.audioUrl);   // 🎤 doc 254
   const sfx = [];
   for (const e of (Array.isArray(c.soundEffects) ? c.soundEffects : [])) {
     if (e && SFX[e.builtin]) { const f = await builtinSfx(e.builtin); if (f) sfx.push(Object.assign({}, e, { file: f })); else j.warnings.push('sound effect ' + e.builtin + ' could not be made'); }
@@ -706,6 +712,7 @@ async function processJob(j) {
     setStep(j, 'captions', 80);
     let words = null;
     if (process.env.EDITOR_ALLOW_HTTP === '1' && Array.isArray(c.captions.fake)) words = c.captions.fake;   // local tests only (no speech model here)
+    else if (Array.isArray(c.captions.words)) words = c.captions.words.filter((w) => w && typeof w.w === 'string' && isFinite(Number(w.s)) && isFinite(Number(w.e))).slice(0, 400);   // 🎤 doc 254: the voice-over's exact words (no listening needed)
     else {
       const r = await run(path.join(process.env.EDITOR_VENV || '/opt/editor/venv', 'bin/python'), ['-I', path.join(__dirname, 'captions.py'), joined], 300000).catch((e) => ({ err: e.message }));
       try { const o = JSON.parse(String(r).trim().split('\n').pop()); if (o.ok) words = o.words; else j.warnings.push('captions left out: ' + String(o.error).slice(0, 100)); } catch { j.warnings.push('captions left out: ' + String((r && r.err) || 'no answer').slice(0, 100)); }
@@ -784,6 +791,13 @@ async function processJob(j) {
     const duckExpr = ducks.map((d) => `(1-${round(1 - d.l, 3)}*clip(min((t-${round(d.a - d.f, 3)})/${d.f},(${round(d.b + d.f, 3)}-t)/${d.f}),0,1))`).join('*');
     mix.push(`[${mi}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${vol}${delay ? `,adelay=${delay}|${delay}` : ''}${duckExpr ? `,volume='${duckExpr}':eval=frame` : ''}[m${mi}]`);
     mixIn.push(`[m${mi}]`);
+  }
+  if (c.voiceover) {   // 🎤 doc 254: the owner's voice on top, at its second
+    const v = c.voiceover, vi = idx++;
+    inputs.push('-i', files.get(v.audioUrl).file);
+    const vdelay = Math.round((Number(v.startAtSeconds) || 0) * 1000), vvol = v.volume !== undefined ? Number(v.volume) : 1;
+    mix.push(`[${vi}:a]aresample=48000,aformat=channel_layouts=stereo,volume=${vvol}${vdelay ? `,adelay=${vdelay}|${vdelay}` : ''}[vo${vi}]`);
+    mixIn.push(`[vo${vi}]`);
   }
   for (const e of sfx) {
     const si = idx++;
