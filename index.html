@@ -1418,9 +1418,11 @@ var EDURL = N8N + '/webhook/dash-editor', ED = { d: {}, busy: {}, t: null, open:
 var EDCHIPS = ['Cut faster', 'Reveal later', 'Stronger first second', 'Bigger text', 'Less text', 'Shorter', 'Keep the real sound', 'More zoom', 'No zoom'];
 // 🎵 music chosen before the edit, so the cuts follow it (doc 251); voice and trending are the next steps
 // 🔥 trending (doc 252): a NEW song in the style of a matching song from this week's TikTok US Viral 50; the real song is never in the video
-var EDMUSIC = [['auto', '🧠 Let the editor choose'], ['voice', '🎤 My voice talking', 'soon'], ['sing', '🎶 AI song with singing'], ['instrumental', '🎹 AI music, no singing'], ['trend', '🔥 Trending music']];
+var EDMUSIC = [['auto', '🧠 Let the editor choose'], ['voice', '🎤 My voice talking'], ['sing', '🎶 AI song with singing'], ['instrumental', '🎹 AI music, no singing'], ['trend', '🔥 Trending music']];
 function edMusicLabel(k){ var m = EDMUSIC.filter(function(x){ return x[0] === k; })[0]; return m ? m[1] : ''; }
-function edMusicChips(cur, attr){ return '<div class="edchips">' + EDMUSIC.map(function(m){ return '<button class="edchip' + (cur === m[0] ? ' on' : '') + '" ' + attr + '="' + m[0] + '"' + (m[2] ? ' disabled' : '') + '>' + esc(m[1]) + (m[2] ? ' · soon' : '') + '</button>'; }).join('') + '</div>'; }
+function edMusicChips(cur, attr){ return '<div class="edchips">' + EDMUSIC.map(function(m){ var off = m[2] || (m[0] === 'voice' && !ED.vr);   // 🎤 doc 254: only once the owner set up their voice
+  return '<button class="edchip' + (cur === m[0] ? ' on' : '') + '" ' + attr + '="' + m[0] + '"' + (off ? ' disabled' : '') + '>' + esc(m[1]) + (m[2] ? ' · soon' : off ? ' · the owner sets it up first' : '') + '</button>'; }).join('') + '</div>' +
+  (!ED.vr && attr === 'data-ednewmusic' ? '<div class="muted">🎤 needs the owner\'s voice: they record it once in their own dashboard → Settings → 🎤 Your voice for videos.</div>' : ED.vr && attr === 'data-ednewmusic' ? '<div class="muted">🎤 Voice ready' + (ED.vby ? ' (' + esc(ED.vby) + ')' : '') + '.</div>' : ''); }
 function edPost(body){
   var initData = tg && tg.initData;
   if (!initData) return Promise.resolve({ ok: false, error: 'not_in_telegram' });
@@ -1688,9 +1690,9 @@ function stEditor(r){
   if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open)) edLoad(slug);
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
-  var d = m.d, vids = d.videos || [], h = edNewCard(d) + edLogoCard(d.brand || {});
+  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {});
   if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>';
-  var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing' };
+  var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
   vids.forEach(function(v){
     var job = v.job || {}, working = job.status === 'queued' || job.status === 'working';
     h += '<div class="card st"><div class="hrow"><div class="h2">🎬 ' + esc(v.title) + '</div>' + pill(working ? 'Changing…' : 'Version ' + v.version, working ? 'warn' : 'ok') + '</div>' +
@@ -1699,6 +1701,7 @@ function stEditor(r){
     if (v.reference) h += '<div class="muted">🎞 Like your reference' + (v.reference.summary ? ': ' + esc(v.reference.summary) : ' (' + esc(v.reference.name || '') + ')') + '</div>';
     if (v.template) h += '<div class="muted">⭐ Template: ' + esc(v.template) + '</div>';
     if (v.music_choice && v.music_choice !== 'auto') h += '<div class="muted">🎵 Music you chose: ' + esc(edMusicLabel(v.music_choice)) + '</div>';
+    if (v.voice_script && v.voice_script.length) h += '<div class="muted">🎤 Read in the owner\'s voice: ' + v.voice_script.map(function(l){ return '“' + esc(l) + '”'; }).join(' ') + '</div>';
     if (v.trend_song && v.trend_song.title) h += '<div class="muted">🔥 Inspired by: ' + esc(v.trend_song.title + ' — ' + (v.trend_song.artist || '')) + (v.trend_song.rank ? ' (#' + esc(v.trend_song.rank) + ' on TikTok)' : '') + '. A new song in its style; the real one is not in the video.' +
       (v.trend_song.tiktok ? ' <button class="edchip" data-mulink="' + esc(v.trend_song.tiktok) + '">Listen ›</button>' : '') + '</div>';
     if (v.change) h += '<div class="muted">✏️ Made from your change: “' + esc(v.change) + '”</div>';
