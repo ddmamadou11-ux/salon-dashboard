@@ -85,6 +85,13 @@ function validate(b) {
   if (c.overlays && (!Array.isArray(c.overlays) || c.overlays.length > 50)) errs.push('overlays: at most 50');
   if (c.music && !isHttps(c.music.audioUrl)) errs.push('music.audioUrl must be an https link');
   if (c.logo && (typeof c.logo.b64 !== 'string' || !/^[A-Za-z0-9+/=]{100,1400000}$/.test(c.logo.b64) || !['image/png', 'image/jpeg', 'image/webp'].includes(c.logo.mime))) errs.push('logo: b64 (base64, up to about 1 MB) and mime png / jpeg / webp');
+  if (c.fx !== undefined) {   // T4 (doc 246): the video's look and beat effects
+    if (!c.fx || typeof c.fx !== 'object' || Array.isArray(c.fx)) errs.push('fx must be an object');
+    else {
+      if (c.fx.strobe !== undefined && (!Array.isArray(c.fx.strobe) || c.fx.strobe.length > 32)) errs.push('fx.strobe: a list of at most 32 seconds');
+      if (c.fx.glow !== undefined && (!Array.isArray(c.fx.glow) || c.fx.glow.length > 8)) errs.push('fx.glow: a list of at most 8 moments');
+    }
+  }
   if (c.music && c.music.duck !== undefined && (!Array.isArray(c.music.duck) || c.music.duck.length > 12)) errs.push('music.duck: a list of at most 12 moments');
   if (!b.upload || !isHttps(b.upload.put_url)) errs.push('upload.put_url must be an https link');
   if (b.upload && b.upload.public_url && !isHttps(b.upload.public_url)) errs.push('upload.public_url must be an https link');
@@ -222,19 +229,23 @@ function builtinSfx(name) {
   return sfxReady[name];
 }
 
+// a zoom that stays centred (or aimed): crop's own centre uses the size the piece started with, so x and y are worked out from the zoom itself (T4 fix)
+function zoomCrop(W, H, Z, fx = 0.5, fy = 0.5) {
+  const zw = `trunc(${W}*${Z}/2)*2`, zh = `trunc(${H}*${Z}/2)*2`;
+  return `scale=w='${zw}':h='${zh}':eval=frame:flags=bicubic,crop=${W}:${H}:x='(${zw}-${W})*${round(fx, 3)}':y='(${zh}-${H})*${round(fy, 3)}'`;
+}
 // zoom on one piece (S4d): punch = a quick zoom-in that holds; push = a slow push-in over the whole piece
 function zoomFilter(z, W, H, d, aim) {
   if (!z || !['punch', 'push'].includes(z.kind)) return null;
   const A = Math.max(1.02, Math.min(1.3, Number(z.amount) || (z.kind === 'punch' ? 1.12 : 1.06)));
   const at = Math.max(0, Math.min(d, Number(z.at) || 0)), dur = Math.max(0.08, Math.min(2, Number(z.duration) || 0.22));
   const Z = z.kind === 'punch' ? `(1+${round(A - 1, 3)}*min(1,max(0,(t-${round(at, 3)})/${round(dur, 3)})))` : `(1+${round(A - 1, 3)}*min(1,t/${round(Math.max(0.5, d), 3)}))`;
-  const at2 = aim ? `:x='(in_w-out_w)*${round(aim.fx, 3)}':y='(in_h-out_h)*${round(aim.fy, 3)}'` : '';
-  return `scale=w='trunc(${W}*${Z}/2)*2':h='trunc(${H}*${Z}/2)*2':eval=frame:flags=bicubic,crop=${W}:${H}${at2}`;
+  return zoomCrop(W, H, Z, aim ? aim.fx : 0.5, aim ? aim.fy : 0.5);
 }
 
 // toolbox T3 (doc 242): where a detail box (Gemini, 0-1000 of the source picture) lands in the finished frame
 function boxIn(box, sw, sh, W, H, layout) {
-  const f = layout === 'fit' ? Math.min(W / sw, H / sh) : Math.max(W / sw, H / sh), ox = (sw * f - W) / 2, oy = (sh * f - H) / 2;
+  const f = layout === 'fit' || layout === 'blur_fill' ? Math.min(W / sw, H / sh) : Math.max(W / sw, H / sh), ox = (sw * f - W) / 2, oy = (sh * f - H) / 2;
   const cx = ((box[1] + box[3]) / 2000) * sw, cy = ((box[0] + box[2]) / 2000) * sh;
   return { fx: Math.max(0, Math.min(1, (cx * f - ox) / W)), fy: Math.max(0, Math.min(1, (cy * f - oy) / H)) };
 }
@@ -320,6 +331,9 @@ function wrap(text, maxChars) {
 }
 
 function fitFilter(layout, W, H) {
+  // T4: a horizontal clip sits whole in the middle over a blurred, darker copy of itself (no cropping, no black bars)
+  if (layout === 'blur_fill') return `split[bfa][bfb];[bfa]scale=${Math.round(W / 4)}:${Math.round(H / 4)}:force_original_aspect_ratio=increase,crop=${Math.round(W / 4)}:${Math.round(H / 4)},gblur=sigma=12,eq=brightness=-0.08:saturation=0.9,scale=${W}:${H}[bfg];` +
+    `[bfb]scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos[bff];[bfg][bff]overlay=(W-w)/2:(H-h)/2`;
   return layout === 'fit'
     ? `scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black`
     : `scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}`;
@@ -329,15 +343,87 @@ const hdrFilter = (trc) =>
   `zscale=tin=${trc}:min=bt2020nc:pin=bt2020:t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,` +
   'tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv';
 
+// T4 (doc 246): every transition and its usual length. circle, dissolve and slide use the last frame of the piece before (a second pass)
+const TDEF = { whip: 0.14, zoom_in: 0.28, blink: 0.12, zoom_blur: 0.3, circle: 0.45, slide: 0.22, spin: 0.35, glitch: 0.25, light_leak: 0.4, dissolve: 0.4, fade: 0.4, wipe: 0.4, dip_to_black: 0.4 };
+const TPREV = new Set(['circle', 'dissolve', 'slide']);
 function transitionOf(s, d) {
   const t = s && s.transitionIn;
   if (!t || !t.kind || t.kind === 'cut') return null;
   const kind = t.kind === 'flash' ? 'wipe' : t.kind;
-  const td = Math.min(Math.max(Number(t.duration) || (kind === 'whip' ? 0.14 : kind === 'zoom_in' ? 0.28 : 0.4), 0.1), 2, d / 2);
-  return { kind, d: round(td) };
+  const td = Math.min(Math.max(Number(t.duration) || TDEF[kind] || 0.4, 0.08), 2, d / 2);
+  return { kind, d: round(td, 3) };
+}
+// a warm, bright glow (light leak, zoom-blur burst, beat glow); E goes 0 → 1 → 0
+const glowEq = (E, s = 1) => `eq=brightness='${round(0.2 * s, 3)}*(${E})':gamma_r='1+${round(0.5 * s, 3)}*(${E})':gamma_g='1+${round(0.12 * s, 3)}*(${E})':gamma_b='1-${round(0.3 * s, 3)}*(${E})':saturation='1+0.3*(${E})':eval=frame`;
+const glitchFx = (on) => [`rgbashift=rh=-30:bh=30:rv=8:enable='${on}*lt(mod(t,0.1),0.05)'`, `rgbashift=gh=22:bv=-12:enable='${on}*gte(mod(t,0.1),0.05)'`,
+  `noise=alls=45:allf=t:enable='${on}'`, `eq=contrast=1.35:saturation=1.4:enable='${on}'`];
+// the filters a transition adds at the start of its piece (tin) and at the end of the piece before (tnext)
+function transitionFx(tin, tnext, d, W, H, zf) {
+  const f = [];
+  const zoom = (Z) => zoomCrop(W, H, Z) + ',setsar=1';
+  if (tin) {
+    const td = tin.d, E = `max(0,1-t/${td})`, on = `enable='lt(t,${td})'`;
+    if (tin.kind === 'zoom_in' && !zf) f.push(zoomInFilter(W, H, td), 'setsar=1');
+    else if (tin.kind === 'whip') f.push(`avgblur=sizeX=70:sizeY=1:${on}`);
+    else if (['fade', 'dip_to_black', 'blink'].includes(tin.kind)) f.push(`fade=t=in:st=0:d=${td}`);
+    else if (tin.kind === 'wipe') f.push(`fade=t=in:st=0:d=${td}:color=white`);
+    else if (tin.kind === 'zoom_blur') { if (!zf) f.push(zoom(`(1+0.6*pow(${E},2))`)); f.push(`gblur=sigma=22:enable='lt(t,${round(td * 0.4, 3)})'`, `gblur=sigma=8:enable='between(t,${round(td * 0.4, 3)},${round(td * 0.75, 3)})'`, glowEq(E)); }
+    else if (tin.kind === 'spin') f.push(`rotate=a='-0.5*pow(${E},2)':c=black:${on}`, zoom(`(1+0.9*${E})`), `gblur=sigma=10:enable='lt(t,${round(td * 0.6, 3)})'`);   // turn first, then zoom so no black corner shows
+    else if (tin.kind === 'glitch') f.push(...glitchFx(`lt(t,${td})`));
+    else if (tin.kind === 'light_leak') f.push(glowEq(E, 1.4), `gblur=sigma=14:enable='lt(t,${round(td * 0.4, 3)})'`);
+  }
+  if (tnext) {
+    const w = round(Math.min(tnext.d, d / 2), 3), a = round(d - w, 3), E = `max(0,(t-${a})/${w})`, on = `enable='gt(t,${a})'`;
+    if (tnext.kind === 'whip') f.push(`avgblur=sizeX=70:sizeY=1:${on}`);
+    else if (tnext.kind === 'dip_to_black') f.push(`fade=t=out:st=${a}:d=${w}`);
+    else if (tnext.kind === 'blink') { const b = round(Math.min(w, 0.08), 3); f.push(`fade=t=out:st=${round(d - b, 3)}:d=${b}`); }
+    else if (tnext.kind === 'zoom_blur') f.push(zoom(`(1+0.5*pow(${E},2))`), `gblur=sigma=10:enable='gt(t,${round(d - w * 0.6, 3)})'`, `gblur=sigma=22:enable='gt(t,${round(d - w * 0.3, 3)})'`, glowEq(E));
+    else if (tnext.kind === 'spin') f.push(`rotate=a='0.5*pow(${E},2)':c=black:${on}`, zoom(`(1+0.9*${E})`), `gblur=sigma=10:enable='gt(t,${round(d - w * 0.5, 3)})'`);
+    else if (tnext.kind === 'glitch') f.push(...glitchFx(`gt(t,${a})`));
+    else if (tnext.kind === 'light_leak') f.push(glowEq(E, 1.4));
+  }
+  return f;
+}
+// circle reveal, dissolve and slide: the last frame of the piece before is laid over the start of this piece
+async function prevPass(out, prev, tin, W, H, dir, k) {
+  const png = path.join(dir, `last${k}.png`), td = tin.d;
+  if (prev) await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-sseof', '-0.1', '-i', prev, '-frames:v', '1', '-update', '1', png], 60000);
+  else await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=black:s=${W}x${H}`, '-frames:v', '1', png], 60000);
+  const R = round(Math.hypot(W / 2, H / 2) * 1.02, 1);
+  let fc;
+  if (tin.kind === 'dissolve') fc = `[1:v]format=rgba,fade=t=out:st=0:d=${td}:alpha=1[o];[0:v][o]overlay=eof_action=pass,format=yuv420p[v]`;
+  else if (tin.kind === 'circle') fc = `[1:v]format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(hypot(X-W/2,Y-H/2),${R}*pow(min(1,T/${td}),1.4)),0,255)'[o];[0:v][o]overlay=eof_action=pass,format=yuv420p[v]`;
+  else fc = `[1:v]format=yuv420p,setsar=1[a];[0:v]split[n1][n2];[n1]trim=duration=${td},setpts=PTS-STARTPTS[nh];[a][nh]hstack=inputs=2,crop=${W}:${H}:x='${W}*(1-pow(1-min(1,t/${td}),3))':y=0,avgblur=sizeX=40:sizeY=1,setsar=1[s1];` +
+    `[n2]trim=start=${td},setpts=PTS-STARTPTS[s2];[s1][s2]concat=n=2:v=1:a=0,format=yuv420p[v]`;
+  const tmp = out.replace(/\.mp4$/, '_t.mp4');
+  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', out, '-loop', '1', '-framerate', '30', '-t', String(td), '-i', png, '-filter_complex', fc,
+    '-map', '[v]', '-map', '0:a', '-c:a', 'copy', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '30', '-video_track_timescale', '30000', tmp], 300000);
+  fs.renameSync(tmp, out);
+}
+// T4: the look of the whole video
+const LOOKS = {
+  warm: 'colorbalance=rs=0.06:gs=0.02:bs=-0.06:rm=0.05:gm=0.01:bm=-0.05,eq=saturation=1.12:contrast=1.04',
+  cool: 'colorbalance=rs=-0.05:bs=0.06:rm=-0.03:bm=0.05,eq=saturation=1.05:contrast=1.04',
+  punchy: 'eq=contrast=1.14:saturation=1.28:brightness=0.01,unsharp=5:5:0.6',
+  film: "curves=all='0/0.05 0.5/0.5 1/0.94',colorbalance=rs=0.03:bs=-0.02:rh=0.02:bh=-0.03,eq=saturation=0.9",
+  bw: 'hue=s=0,eq=contrast=1.18',
+  golden: 'colorbalance=rs=0.1:gs=0.04:bs=-0.1:rm=0.06:bm=-0.06,eq=saturation=1.18:brightness=0.02' };
+function gradeFx(fx, total, W, H, warnings) {
+  if (!fx) return [];
+  const f = [];
+  if (fx.look) { if (LOOKS[fx.look]) f.push(LOOKS[fx.look]); else warnings.push(`look "${String(fx.look).slice(0, 12)}" not known; left out`); }
+  const beats = (Array.isArray(fx.strobe) ? fx.strobe : []).map(Number).filter((x) => x >= 0 && x < total).sort((a, b) => a - b).slice(0, 32);
+  if (beats.length) { const S = beats.map((b) => `gte(t,${round(b, 3)})*exp(-(t-${round(b, 3)})/0.07)`).join('+'); f.push(`eq=brightness='0.2*(${S})':contrast='1+0.15*(${S})':eval=frame`); }
+  const glows = (Array.isArray(fx.glow) ? fx.glow : []).map((g) => ({ a: Number(g && g.at), d: Math.max(0.2, Math.min(3, Number(g && g.duration) || 0.6)) })).filter((g) => g.a >= 0 && g.a < total).slice(0, 8);
+  if (glows.length) f.push(glowEq(glows.map((g) => `sin(PI*clip((t-${round(g.a, 3)})/${round(g.d, 3)},0,1))`).join('+'), 1.2));
+  if (fx.vignette) f.push('vignette=angle=PI/5');
+  const g = Math.max(0, Math.min(1, Number(fx.grain) || 0));
+  if (g > 0) f.push(`noise=alls=${Math.round(6 + 14 * g)}:allf=t`);
+  if (fx.bars) { const bh = Math.round(H * (W < H ? 0.07 : 0.1)); f.push(`drawbox=x=0:y=0:w=${W}:h=${bh}:color=black:t=fill`, `drawbox=x=0:y=${H - bh}:w=${W}:h=${bh}:color=black:t=fill`); }
+  return f;
 }
 // toolbox T1 (doc 240): the zoom-through transition = the piece starts 35 % bigger and snaps back
-const zoomInFilter = (W, H, td) => `scale=w='trunc(${W}*(1+0.35*max(0,1-t/${td}))/2)*2':h='trunc(${H}*(1+0.35*max(0,1-t/${td}))/2)*2':eval=frame:flags=bicubic,crop=${W}:${H}`;
+const zoomInFilter = (W, H, td) => zoomCrop(W, H, `(1+0.35*max(0,1-t/${td}))`);
 // atempo takes 0.5 to 2: chain it for slower or faster
 function atempoChain(sp) { const out = []; let r = sp; while (r > 2) { out.push('atempo=2'); r /= 2; } while (r < 0.5) { out.push('atempo=0.5'); r /= 0.5; } out.push('atempo=' + round(r, 4)); return out.join(','); }
 
@@ -382,7 +468,17 @@ async function processJob(j) {
     const tnext = transitionOf(scenes[k + 1], scenes[k + 1] ? scenes[k + 1].duration : 1);
     const out = path.join(dir, `piece${String(k).padStart(2, '0')}.mp4`);
     // toolbox T1 (doc 240): speed (0.25 = slow motion … 4 = fast), freeze the last frame for some seconds, split before/after
-    const sp = Math.max(0.25, Math.min(4, Number(s.speed) || 1));
+    let sp = Math.max(0.25, Math.min(4, Number(s.speed) || 1));
+    // T4 (doc 246): effects inside a shot
+    const fx = s.fx && typeof s.fx === 'object' ? s.fx : {};
+    let ramp = null;
+    if (fx.ramp && s.type !== 'image' && !s.split) {
+      const ra = Math.max(0.25, Math.min(4, Number(fx.ramp.from) || 1)), rb = Math.max(0.25, Math.min(4, Number(fx.ramp.to) || 1));
+      if (Math.abs(ra - rb) >= 0.05) { ramp = { a: ra, b: rb, L: round((d * (rb - ra)) / Math.log(rb / ra), 3) }; if (sp !== 1) j.warnings.push(`scene ${k + 1}: speed ramp used instead of a fixed speed`); sp = 1; }
+      else sp = ra;
+    }
+    const rev = !!fx.reverse && s.type !== 'image' && !s.split && d * sp <= 4.05;
+    if (fx.reverse && !rev) j.warnings.push(`scene ${k + 1}: rewind left out (pictures, split screens and pieces over 4 s of footage)`);
     const fz = Math.max(0, Math.min(2, Number(s.freeze) || 0, d - 0.3));
     const split = s.split && s.split.source && files.get(s.split.source) && s.type !== 'image' ? s.split : null;
     const vf = [];
@@ -397,18 +493,24 @@ async function processJob(j) {
         j.warnings.push(`scene ${k + 1}: start ${st}s is past the clip end (${round(info.duration, 1)}s); moved`);
         st = Math.max(0, info.duration - d);
       }
-      if (info.duration - st < (d - fz) * sp - 0.05) j.warnings.push(`scene ${k + 1}: clip ends early; last frame held`);
-      args.push('-ss', String(st), '-i', file);
+      const need = ramp ? ramp.L : (d - fz) * sp;
+      if (info.duration - st < need - 0.05) j.warnings.push(`scene ${k + 1}: clip ends early; last frame held`);
+      args.push('-ss', String(st));
+      if (rev) args.push('-t', String(round(need + 0.05, 3)));
+      args.push('-i', file);
       if (split) { const s2 = files.get(split.source); args.push('-ss', String(Math.max(0, Number(split.startFromSeconds) || 0)), '-i', s2.file); }
-      audioFromClip = info.hasAudio && (hasBed ? s.keepNativeAudio === true : s.keepNativeAudio !== false);
+      audioFromClip = info.hasAudio && !ramp && !rev && (hasBed ? s.keepNativeAudio === true : s.keepNativeAudio !== false);
       if (info.trc && HDR_TRC.has(info.trc)) vf.push(hdrFilter(info.trc));
     }
     if (split) vf.length = 0;   // the split's own fit is drawn below (each half)
     else vf.push(fitFilter(s.layout, W, H), 'setsar=1');
     const fitAt = split ? 0 : vf.length - 2;   // what comes before the fit (HDR) is shared with the pop-up
     const timing = [];
-    if (sp !== 1 && !split) timing.push(`setpts=PTS/${round(sp, 4)}`);
-    timing.push(sp < 1 ? 'framerate=fps=30' : 'fps=30', 'format=yuv420p');
+    if (rev) timing.push('fps=30', 'format=yuv420p', 'reverse', 'setpts=PTS-STARTPTS');
+    if (ramp) timing.push('setpts=PTS-STARTPTS', `setpts='(${ramp.L}/(${round(ramp.b - ramp.a, 4)}))*log((${ramp.a}+(${round(ramp.b - ramp.a, 4)})*T/${ramp.L})/${ramp.a})/TB'`);
+    else if (sp !== 1 && !split) timing.push(`setpts=PTS/${round(sp, 4)}`);
+    timing.push(sp < 1 || (ramp && Math.min(ramp.a, ramp.b) < 1) ? 'framerate=fps=30' : 'fps=30', 'format=yuv420p');
+    if (fx.motion_blur) timing.push("tmix=frames=3:weights='1 2 1'");
     if (fz > 0) timing.push(`trim=duration=${round(d - fz, 3)}`, 'setpts=PTS-STARTPTS');
     timing.push(`tpad=stop_mode=clone:stop_duration=${d}`);
     vf.push(...timing);
@@ -421,12 +523,14 @@ async function processJob(j) {
     const zf = zoomFilter(s.zoom, W, H, d, aim);
     if (zf) vf.push(zf, 'setsar=1');
     else if (s.zoom) j.warnings.push(`scene ${k + 1}: zoom "${String(s.zoom.kind || s.zoom).slice(0, 12)}" not known; left out`);
-    if (tin && tin.kind === 'zoom_in' && !zf) vf.push(zoomInFilter(W, H, tin.d), 'setsar=1');
-    if (tin && tin.kind === 'whip') vf.push(`avgblur=sizeX=70:sizeY=1:enable='lt(t,${tin.d})'`);
-    if (tnext && tnext.kind === 'whip') vf.push(`avgblur=sizeX=70:sizeY=1:enable='gt(t,${round(Math.max(0, d - tnext.d), 3)})'`);
-    if (tin && (tin.kind === 'fade' || tin.kind === 'wipe' || tin.kind === 'dip_to_black')) vf.push(`fade=t=in:st=0:d=${tin.d}${tin.kind === 'wipe' ? ':color=white' : ''}`);
-    else if (tin && !['whip', 'zoom_in'].includes(tin.kind)) j.warnings.push(`scene ${k + 1}: transition "${String(tin.kind).slice(0, 12)}" not known; cut used`);
-    if (tnext && tnext.kind === 'dip_to_black') vf.push(`fade=t=out:st=${round(Math.max(0, d - tnext.d))}:d=${tnext.d}`);
+    // camera shake on a hit (T4): a little zoom so the frame can move, strongest at the start, gone by the end
+    if (fx.shake) {
+      const A = Math.max(0.01, Math.min(0.06, Number(fx.shake.amount) || 0.03)), sa = round(Math.max(0, Math.min(d - 0.1, Number(fx.shake.at) || 0)), 3), sd = round(Math.max(0.15, Math.min(2, Number(fx.shake.duration) || 0.5)), 3);
+      const E = `between(t,${sa},${round(sa + sd, 3)})*(1-(t-${sa})/${sd})`;
+      vf.push(`scale=${Math.round((W * (1 + 2 * A)) / 2) * 2}:${Math.round((H * (1 + 2 * A)) / 2) * 2}:flags=bicubic`, `crop=${W}:${H}:x='${Math.round((W * 2 * A) / 2)}*(1+sin(t*53)*${E})':y='${Math.round((H * 2 * A) / 2)}*(1+sin(t*67+1)*${E})'`, 'setsar=1');
+    }
+    if (tin && !TDEF[tin.kind]) j.warnings.push(`scene ${k + 1}: transition "${String(tin.kind).slice(0, 12)}" not known; cut used`);
+    vf.push(...transitionFx(tin && TDEF[tin.kind] ? tin : null, tnext, d, W, H, zf));
     const nullIdx = split ? 2 : 1;
     if (!audioFromClip) args.push('-f', 'lavfi', '-t', String(d), '-i', 'anullsrc=r=48000:cl=stereo');
     if (split) {   // before on top, after below: each half fills the width
@@ -445,6 +549,7 @@ async function processJob(j) {
     args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-r', '30',
       '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-video_track_timescale', '30000', out);
     await run('ffmpeg', args, 900000).catch((e) => { throw new Error(`scene ${k + 1}: ${e.message}`); });
+    if (tin && TPREV.has(tin.kind)) await prevPass(out, pieces[k - 1] || null, tin, W, H, dir, k).catch((e) => j.warnings.push(`scene ${k + 1}: ${tin.kind} left out (${String(e.message).slice(0, 80)})`));
     pieces.push(out);
     setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length));
   }
@@ -527,6 +632,7 @@ async function processJob(j) {
       draws.push(d);
     });
   }
+  const vchain = [...gradeFx(c.fx, total, W, H, j.warnings), ...draws];   // T4: the look and beat effects go under the text and logo
   const mix = ['[0:a]anull[a0]'];
   const mixIn = ['[a0]'];
   let idx = 1;
@@ -582,15 +688,15 @@ async function processJob(j) {
       x = '(W-w)/2'; y = '(H-h)/2'; en = `:enable='gte(t,${a0})'`;
     }
     fc.push(`[${li2}:v]${prep}[lg]`);
-    fc.push(`[0:v]${draws.length ? draws.join(',') : 'null'}[vt]`, `[vt][lg]overlay=x='${x}':y='${y}':eval=frame:shortest=1${en},format=yuv420p[v]`);
+    fc.push(`[0:v]${vchain.length ? vchain.join(',') : 'null'}[vt]`, `[vt][lg]overlay=x='${x}':y='${y}':eval=frame:shortest=1${en},format=yuv420p[v]`);
     logoV = true;
-  } else if (draws.length) fc.push(`[0:v]${draws.join(',')}[v]`);
+  } else if (vchain.length) fc.push(`[0:v]${vchain.join(',')},format=yuv420p[v]`);
   fc.push(...mix);
   fc.push(`${mixIn.join('')}${mixIn.length > 1 ? `amix=inputs=${mixIn.length}:duration=first:normalize=0,` : ''}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`);
   const final = path.join(dir, 'final.mp4');
   await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', fc.join(';'),
-    '-map', draws.length || logoV ? '[v]' : '0:v', '-map', '[a]',
-    ...(draws.length || logoV ? ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']),
+    '-map', vchain.length || logoV ? '[v]' : '0:v', '-map', '[a]',
+    ...(vchain.length || logoV ? ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']),
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(total), '-movflags', '+faststart', final], 1200000);
   // loudness: one quick correction so every video lands near -14 LUFS (TikTok/Reels level)
   const meas = await measureLufs(final);
@@ -612,4 +718,4 @@ async function processJob(j) {
   if (Math.abs(j.length - total) > 0.6) j.warnings.push(`length ${j.length}s differs from plan ${total}s`);
 }
 
-module.exports = { submit, getJob, _test: { validate, ffColor, wrap, builtinSfx, atempoChain } };
+module.exports = { submit, getJob, _test: { validate, ffColor, wrap, builtinSfx, atempoChain, transitionFx, gradeFx, TDEF, LOOKS } };
