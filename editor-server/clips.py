@@ -83,6 +83,91 @@ def stretches(flags, step, min_len):
     return out
 
 
+def effects(path, w, h):
+    """R3 (doc 250): the editing effects of a REFERENCE video, measured at 30 frames a second (Gemini only samples 1 a second):
+    blinks / dips to black, white flashes, blur bursts (zoom-blur, whip), brightness pulses on the beat (strobe), warm or cool colour."""
+    fps, sw = 30, 48
+    sh = max(2, int(round(sw * h / max(w, 1) / 2)) * 2)
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', f'fps={fps},scale={sw}:{sh}', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'],
+                         capture_output=True, timeout=600).stdout
+    n = len(raw) // (sw * sh * 3)
+    if n < 10:
+        return {'events': [], 'look_hint': None}
+    rgb = np.frombuffer(raw[:n * sw * sh * 3], dtype=np.uint8).reshape(n, sh, sw, 3).astype(np.float32)
+    gray = rgb.mean(axis=3)
+    b = gray.reshape(n, -1).mean(axis=1) / 255.0
+    s = np.array([lap(g) for g in gray])
+    white = (rgb.min(axis=3) > 200).reshape(n, -1).mean(axis=1)
+    def med(a, i, r=15):
+        return float(np.median(np.concatenate([a[max(0, i - r):max(0, i - 3)], a[i + 4:i + r + 1]]))) if n > 8 else float(np.median(a))
+    events = []
+    def add(kind, i0, i1, extra=None):
+        t0 = round(i0 / fps, 2)
+        if events and events[-1]['kind'] == kind and t0 - events[-1]['at'] < 0.35:
+            return
+        e = {'kind': kind, 'at': t0, 'len': round((i1 - i0 + 1) / fps, 2)}
+        if extra:
+            e.update(extra)
+        events.append(e)
+    i = 1
+    while i < n - 1:
+        m = med(b, i)
+        if m > 0.08 and b[i] < 0.5 * m:   # a dip: the picture goes dark for a moment and comes back
+            j = i
+            while j + 1 < n and b[j + 1] < 0.6 * m and j - i < 30:
+                j += 1
+            if j - i < 30:
+                add('dip', i, j)
+            i = j + 1
+            continue
+        if white[i] > 0.6 and b[i] > min(0.92, m * 1.35):   # a white flash
+            j = i
+            while j + 1 < n and white[j + 1] > 0.5 and j - i < 12:
+                j += 1
+            add('flash', i, j)
+            i = j + 1
+            continue
+        ms = med(s, i)
+        if ms > 1 and s[i] < 0.3 * ms and b[i] > 0.1:   # a blur burst (zoom-blur, whip): the picture loses its detail for a moment
+            j = i
+            while j + 1 < n and s[j + 1] < 0.45 * ms and j - i < 20:
+                j += 1
+            if j - i < 20:
+                add('blur', i, j, {'brighter': bool(b[i:j + 1].mean() > m * 1.08)})
+            i = j + 1
+            continue
+        i += 1
+    # brightness pulses: 3+ short peaks 0.25-0.9 s apart within 3 s (a strobe on the beat)
+    peaks = [k for k in range(2, n - 2) if b[k] > b[k - 1] and b[k] >= b[k + 1] and b[k] > med(b, k, 10) * 1.1 and b[k] - min(b[k - 2], b[k + 2]) > 0.04]
+    run_ = []
+    for k in peaks:
+        if run_ and not (0.25 <= (k - run_[-1]) / fps <= 0.9):
+            if len(run_) >= 3:
+                add('pulse', run_[0], run_[-1], {'beats': [round(x / fps, 2) for x in run_][:8]})
+            run_ = []
+        run_.append(k)
+    if len(run_) >= 3:
+        add('pulse', run_[0], run_[-1], {'beats': [round(x / fps, 2) for x in run_][:8]})
+    # short dark pulses close together are a strobe too (exposure pulsing on the beat), not separate blinks
+    events.sort(key=lambda e: e['at'])
+    out, k = [], 0
+    while k < len(events):
+        g = [events[k]]
+        while k + len(g) < len(events) and events[k + len(g)]['kind'] == 'dip' and g[-1]['kind'] == 'dip' and g[-1]['len'] <= 0.1 \
+                and events[k + len(g)]['len'] <= 0.1 and 0.2 <= events[k + len(g)]['at'] - g[-1]['at'] <= 0.9:
+            g.append(events[k + len(g)])
+        if len(g) >= 3:
+            out.append({'kind': 'pulse', 'at': g[0]['at'], 'len': round(g[-1]['at'] - g[0]['at'] + g[-1]['len'], 2), 'beats': [e['at'] for e in g][:8]})
+        else:
+            out.extend(g)
+        k += len(g)
+    events = out
+    warm = float(((rgb[..., 0] - rgb[..., 2]) / 255.0).mean())
+    hint = 'warm' if warm > 0.07 else 'cool' if warm < -0.03 else None
+    events.sort(key=lambda e: e['at'])
+    return {'events': events[:30], 'warmth': round(warm, 3), 'look_hint': hint}
+
+
 def main():
     path = sys.argv[1]
     dur, w, h = probe(path)
@@ -160,6 +245,7 @@ def main():
         'step': step, 'rows': rows, 'scenes': scenes, 'sound_hits': hits[:20], 'dead_start': round(dead, 1),
         'blurry': blurry, 'dark': dark, 'shaky': shaky,
         'best_moves': sorted(r['t'] for r in best),
+        **({'effects': effects(path, w, h)} if '--effects' in sys.argv[2:] else {}),
     }))
 
 

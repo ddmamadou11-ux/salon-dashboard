@@ -67,13 +67,14 @@ async function one(body) {
   if (!/^https:\/\/\S+$/.test(url) || url.length > 4096) return { code: 400, body: { ok: false, error: 'url must be an https link' } };
   fs.mkdirSync(DIR, { recursive: true });
   const key = crypto.createHash('sha1').update(url).digest('hex').slice(0, 20);
-  const cache = path.join(DIR, key + '.json');
+  const fx = body && body.effects === true;   // R3 (doc 250): a reference video is also measured for its editing effects
+  const cache = path.join(DIR, key + (fx ? '-fx' : '') + '.json');
   try { return { code: 200, body: JSON.parse(fs.readFileSync(cache, 'utf8')) }; } catch {}
   tidy();
   const c = await fetchClip(url);
   if (!c.ok) return { code: 200, body: { ok: false, url, error: c.error } };
   const file = c.file;
-  const r = await run(path.join(VENV, 'bin/python'), ['-I', SCRIPT, file], 600000);   // the clip is kept 2 hours: S4c takes pictures from it
+  const r = await run(path.join(VENV, 'bin/python'), ['-I', SCRIPT, file].concat(fx ? ['--effects'] : []), 600000);   // the clip is kept 2 hours: S4c takes pictures from it
   let out;
   try { out = JSON.parse(r.out.trim().split('\n').pop()); } catch { out = { ok: false, error: 'could not measure the clip: ' + (r.err || r.out).slice(0, 200) }; }
   out.url = url;
