@@ -79,6 +79,7 @@ function validate(b) {
     if (s && s.type && !['video', 'image'].includes(s.type)) errs.push(`scene ${i + 1}: type video or image`);
     if (s && s.split && !isHttps(s.split.source)) errs.push(`scene ${i + 1}: split.source must be an https link`);
     if (s && s.popup && !isBox(s.popup.box)) errs.push(`scene ${i + 1}: popup.box must be [ymin, xmin, ymax, xmax] from 0 to 1000`);
+    if (s && s.pointer && !isBox(s.pointer.box)) errs.push(`scene ${i + 1}: pointer.box must be [ymin, xmin, ymax, xmax] from 0 to 1000`);
     if (s && s.zoom && s.zoom.focus !== undefined && !isBox(s.zoom.focus)) errs.push(`scene ${i + 1}: zoom.focus must be [ymin, xmin, ymax, xmax] from 0 to 1000`);
   });
   if (total > 240) errs.push('total length over 240 s');
@@ -215,6 +216,12 @@ const SFX = {
   whoosh: ['-f', 'lavfi', '-i', 'anoisesrc=d=0.5:c=pink:a=0.9:r=48000', '-af', 'highpass=f=250,lowpass=f=6000,afade=t=in:d=0.22:curve=exp,afade=t=out:st=0.22:d=0.28,volume=1.6'],
   impact: ['-f', 'lavfi', '-i', "aevalsrc='0.95*sin(2*PI*52*t)*exp(-5*t)+0.35*sin(2*PI*104*t)*exp(-9*t)+0.5*(random(0)*2-1)*exp(-45*t)':d=1.1:s=48000", '-af', 'lowpass=f=4000'],
   riser: ['-f', 'lavfi', '-i', "aevalsrc='0.35*sin(2*PI*(180*t+260*t*t/1.6))*(t/1.6)+0.25*(random(0)*2-1)*pow(t/1.6,2)':d=1.6:s=48000", '-af', 'highpass=f=150,afade=t=in:d=0.4'],
+  // T4 part 2 (doc 247)
+  shutter: ['-f', 'lavfi', '-i', "aevalsrc='(random(0)*2-1)*(exp(-160*t)+0.8*gte(t,0.07)*exp(-140*max(0,t-0.07)))':d=0.3:s=48000", '-af', 'highpass=f=1200,lowpass=f=9000,volume=1.4'],
+  boom: ['-f', 'lavfi', '-i', "aevalsrc='0.9*sin(2*PI*(36*t+4.5*(1-exp(-6*t))))*exp(-2*t)+0.35*(random(0)*2-1)*exp(-18*t)':d=2:s=48000", '-af', 'lowpass=f=2500'],
+  glitch: ['-f', 'lavfi', '-i', "aevalsrc='0.7*(random(0)*2-1)*lt(mod(t,0.06),0.03)+0.4*sin(2*PI*880*t)*gte(mod(t,0.09),0.045)':d=0.4:s=48000", '-af', 'acrusher=bits=5:mode=log:aa=0,highpass=f=200,afade=t=out:st=0.3:d=0.1'],
+  pop: ['-f', 'lavfi', '-i', "aevalsrc='0.9*sin(2*PI*(220*t+30*(1-exp(-25*t))))*exp(-28*t)':d=0.22:s=48000", '-af', 'highpass=f=120'],
+  swoosh: ['-f', 'lavfi', '-i', 'anoisesrc=d=0.35:c=white:a=0.7:r=48000', '-af', 'highpass=f=900,lowpass=f=9000,afade=t=in:d=0.12:curve=exp,afade=t=out:st=0.12:d=0.23,volume=1.4'],
 };
 const sfxReady = {};
 function builtinSfx(name) {
@@ -408,6 +415,111 @@ const LOOKS = {
   film: "curves=all='0/0.05 0.5/0.5 1/0.94',colorbalance=rs=0.03:bs=-0.02:rh=0.02:bh=-0.03,eq=saturation=0.9",
   bw: 'hue=s=0,eq=contrast=1.18',
   golden: 'colorbalance=rs=0.1:gs=0.04:bs=-0.1:rm=0.06:bm=-0.06,eq=saturation=1.18:brightness=0.02' };
+// ---------------------------------------------------------------- T4 part 2 (doc 247): caption looks, text animations, pointers (libass)
+// libass sizes a font by its full line height, drawtext by its em: these factors make the same size look the same (measured)
+const ASSF = { anton: ['Anton', 1.735], sans: ['Montserrat SemiBold', 1.533], serif: ['Playfair Display SemiBold', 1.429], '': ['DejaVu Sans', 1.164] };
+const CAP_LOOKS = new Set(['box', 'karaoke', 'outline', 'neon']);
+const TEXT_ANIMS = new Set(['typewriter', 'slide_up', 'bounce', 'scale_in']);
+const NAMED = { white: 'FFFFFF', black: '000000', yellow: 'FFD400', red: 'FF2D2D', pink: 'FF3CF0', cyan: '18E6FF', gold: 'F5C542', orange: 'FF8A00' };
+function assColor(css, def) {
+  const s = String(css || '').trim().toLowerCase();
+  let m = s.match(/^#([0-9a-f]{3})$/), hex = m ? m[1].split('').map((x) => x + x).join('') : null, a = 0;
+  if (!hex) { m = s.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/); if (m) { hex = m[1]; if (m[2]) a = 255 - parseInt(m[2], 16); } }
+  if (!hex && NAMED[s]) hex = NAMED[s].toLowerCase();
+  if (!hex) hex = def;
+  return `&H${a.toString(16).padStart(2, '0')}${hex.slice(4, 6)}${hex.slice(2, 4)}${hex.slice(0, 2)}&`.toUpperCase();
+}
+const assEsc = (s) => String(s).replace(/[{}\\]/g, '').replace(/\n/g, ' ');
+const assTime = (x) => { const v = Math.max(0, x), h = Math.floor(v / 3600), m = Math.floor((v % 3600) / 60), s = v % 60; return `${h}:${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`; };
+const assFont = (name) => ASSF[ASSF[name] ? name : ''];
+function assFile(W, H, events) {
+  return `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nScaledBorderAndShadow: yes\nWrapStyle: 0\n\n[V4+ Styles]\n` +
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n' +
+    `Style: D,Anton,120,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,6,0,5,${Math.round(W * 0.06)},${Math.round(W * 0.06)},0,1\n` +
+    `Style: BX,Montserrat SemiBold,100,&H00111111,&H00111111,&H00FFFFFF,&H00FFFFFF,0,0,0,0,100,100,0,0,3,${Math.round(W * 0.018)},0,5,${Math.round(W * 0.06)},${Math.round(W * 0.06)},0,1\n\n` +
+    '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' +
+    events.map((e) => `Dialogue: ${e.layer || 0},${assTime(e.a)},${assTime(e.b)},${e.style || 'D'},,0,0,0,,${e.text}`).join('\n') + '\n';
+}
+// captions as short phrases (2-3 words) in one of four looks; karaoke lights up the word being said
+function captionEvents(words, look, font, size, y, total, W, H) {
+  const ev = [], per = look === 'karaoke' || look === 'box' ? 3 : 2, groups = [];
+  let g = [];
+  const clean = (w) => String(w.w || '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'!?]+$/gu, '');
+  words.forEach((w, i) => {
+    const s0 = Number(w.s), e0 = Math.max(Number(w.e), s0 + 0.12);
+    if (!(s0 >= 0) || s0 >= total || !clean(w)) return;
+    if (g.length && (g.length >= per || s0 - g[g.length - 1].e > 0.5)) { groups.push(g); g = []; }
+    g.push({ w: clean(w), s: s0, e: e0 });
+  });
+  if (g.length) groups.push(g);
+  const [fam, k] = assFont(look === 'box' ? 'sans' : font), fs = Math.round(size * k * (look === 'box' ? 0.72 : 1));
+  const up = (s) => (look === 'box' ? s : s.toUpperCase());
+  const pos = `\\an5\\pos(${Math.round(W / 2)},${Math.round(y * H)})`;
+  groups.forEach((g, gi) => {
+    const a = g[0].s, b = Math.min(total, gi + 1 < groups.length ? groups[gi + 1][0].s : g[g.length - 1].e + 0.4, g[g.length - 1].e + 0.6);
+    if (look === 'karaoke') g.forEach((w, i) => {
+      const wa = i ? w.s : a, wb = i + 1 < g.length ? g[i + 1].s : b;
+      if (wb - wa < 0.04) return;
+      ev.push({ a: wa, b: wb, layer: 1, text: `{${pos}\\fn${fam}\\fs${fs}\\bord${Math.round(fs / 14)}\\shad0}` + g.map((x, j) => j === i ? `{\\c&H00D4FF&\\fscx112\\fscy112}${assEsc(up(x.w))}{\\c&HFFFFFF&\\fscx100\\fscy100}` : assEsc(up(x.w))).join(' ') });
+    });
+    else if (look === 'box') ev.push({ a, b, style: 'BX', text: `{${pos}\\fn${fam}\\fs${fs}\\fscx85\\fscy85\\t(0,120,\\fscx100\\fscy100)}` + assEsc(up(g.map((x) => x.w).join(' '))) });
+    else if (look === 'outline') ev.push({ a, b, text: `{${pos}\\fn${fam}\\fs${fs}\\bord${Math.round(fs / 9)}\\shad${Math.round(fs / 22)}\\4c&H80000000&\\fscx80\\fscy80\\t(0,110,\\fscx100\\fscy100)}` + assEsc(up(g.map((x) => x.w).join(' '))) });
+    else {   // neon: a soft coloured glow under crisp white letters
+      const txt = assEsc(up(g.map((x) => x.w).join(' ')));
+      ev.push({ a, b, layer: 0, text: `{${pos}\\fn${fam}\\fs${fs}\\c&HF03CFF&\\3c&HF03CFF&\\bord${Math.round(fs / 7)}\\blur${Math.round(fs / 6)}\\shad0\\fad(120,120)}${txt}` },
+        { a, b, layer: 1, text: `{${pos}\\fn${fam}\\fs${fs}\\c&HFFFFFF&\\3c&HF03CFF&\\bord2\\blur1\\shad0\\fad(120,120)}${txt}` });
+    }
+  });
+  return ev;
+}
+// one on-screen text with an animation (typewriter, slide up, bounce, scale in) and/or a look (box, neon)
+function textEvent(o, lines, fsPx, W, H, x0, boxW, sw) {
+  const st = o.style || {}, a = Number(o.start) || 0, b = a + (Number(o.duration) || 0);
+  const [fam, k] = assFont(st.font), fs = Math.round(fsPx * k), p = o.position || { y: 0.4, height: 0.2 };
+  const cy = Math.round(((Number(p.y) || 0) + (Number(p.height) || 0) / 2) * H);
+  const an = st.textAlign === 'left' ? 4 : st.textAlign === 'right' ? 6 : 5, cx = an === 4 ? x0 : an === 6 ? x0 + Math.round(boxW) : x0 + Math.round(boxW / 2);
+  const box = st.look === 'box' || !!st.background, neon = st.look === 'neon';
+  let tags = `\\an${an}\\fn${fam}\\fs${fs}\\c${assColor(box ? (st.color && st.color !== '#FFFFFF' ? st.color : '#111111') : st.color, 'ffffff')}`;
+  if (!box) tags += `\\3c${assColor(neon ? (st.glowColor || '#FF3CF0') : st.strokeColor, neon ? 'ff3cf0' : '000000')}\\bord${neon ? 2 : sw}` + (st.shadow ? '\\shad3\\4c&H73000000&' : '\\shad0');
+  else if (st.background) tags += `\\3c${assColor(st.background, 'ffffff')}`;
+  const anim = st.animate, dur = Math.round((b - a) * 1000);
+  let move = `\\pos(${cx},${cy})`, extra = `\\fad(0,150)`;
+  if (anim === 'slide_up') { move = `\\move(${cx},${cy + Math.round(H * 0.045)},${cx},${cy},0,260)`; extra = '\\fad(150,150)'; }
+  else if (anim === 'bounce') extra += '\\fscx40\\fscy40\\t(0,170,\\fscx118\\fscy118)\\t(170,290,\\fscx94\\fscy94)\\t(290,370,\\fscx100\\fscy100)';
+  else if (anim === 'scale_in') extra += '\\fscx0\\fscy0\\t(0,240,0.5,\\fscx100\\fscy100)';
+  let body = lines.map(assEsc).join('\\N');
+  if (anim === 'typewriter') {   // one letter after another, about 45 ms each, finished within 1.4 s
+    const chars = Array.from(lines.map(assEsc).join('\n')), cs = Math.max(15, Math.min(45, Math.floor(Math.min(1400, dur * 0.6) / Math.max(1, chars.length))));
+    body = chars.map((ch, i) => ch === '\n' ? '\\N' : `{\\alpha&HFF&\\t(${i * cs},${i * cs + 1},\\alpha&H00&)}${ch}`).join('');
+  }
+  const ev = [{ a, b, layer: 2, style: box ? 'BX' : 'D', text: `{${tags}${move}${extra}}${body}` }];
+  if (neon) ev.unshift({ a, b, layer: 1, text: `{${tags.replace(/\\bord\d+/, '')}\\c&HF03CFF&\\bord${Math.round(fs / 7)}\\blur${Math.round(fs / 6)}${move}${extra}}${anim === 'typewriter' ? body : lines.map(assEsc).join('\\N')}` });
+  return ev;
+}
+// the pointer (T4 part 2): a circle drawn around the detail, an arrow pointing at it from the side with more room, or both
+function pointerEvents(pt, W, H) {
+  const k = 0.5523, rx = Math.max(60, pt.rw * 0.62), ry = Math.max(60, pt.rh * 0.62), col = assColor(pt.color, 'ffd400'), ev = [];
+  const f = (n) => Math.round(n);
+  if (pt.kind !== 'arrow') {
+    const d = `m ${f(rx)} 0 b ${f(rx + k * rx)} 0 ${f(2 * rx)} ${f(ry - k * ry)} ${f(2 * rx)} ${f(ry)} b ${f(2 * rx)} ${f(ry + k * ry)} ${f(rx + k * rx)} ${f(2 * ry)} ${f(rx)} ${f(2 * ry)} b ${f(rx - k * rx)} ${f(2 * ry)} 0 ${f(ry + k * ry)} 0 ${f(ry)} b 0 ${f(ry - k * ry)} ${f(rx - k * rx)} 0 ${f(rx)} 0`;
+    ev.push({ a: pt.a, b: pt.b, layer: 3, text: `{\\an5\\pos(${f(pt.cx)},${f(pt.cy)})\\1a&HFF&\\3c${col}\\bord${f(W * 0.007)}\\shad0\\fscx70\\fscy70\\t(0,220,\\fscx100\\fscy100)\\fad(100,200)\\p1}${d}{\\p0}` });
+  }
+  if (pt.kind !== 'circle') {
+    let ux = W / 2 - pt.cx, uy = H / 2 - pt.cy, n = Math.hypot(ux, uy);
+    if (n < 40) { ux = 0; uy = 1; n = 1; }
+    ux /= n; uy /= n;
+    const R = Math.max(rx, ry) + 30 + 75 * ((1.7 * Math.min(W, H)) / 1080), m = W * 0.14;
+    const px = Math.max(m, Math.min(W - m, pt.cx + ux * R)), py = Math.max(m, Math.min(H - m, pt.cy + uy * R));
+    const ang = round((Math.atan2(uy, -ux) * 180) / Math.PI, 1);   // the arrow (drawn pointing right) turned to point back at the detail
+    const S = (1.7 * Math.min(W, H)) / 1080, q = (n) => f(n * S);   // about 255 px long on a 1080-wide video
+    ev.push({ a: pt.a, b: pt.b, layer: 3, text: `{\\an5\\move(${f(px + ux * 60)},${f(py + uy * 60)},${f(px)},${f(py)},0,260)\\frz${ang}\\c${col}\\3c&H000000&\\bord${f(W * 0.005)}\\shad2\\4c&H80000000&\\fad(120,200)\\p1}m 0 ${q(-11)} l ${q(90)} ${q(-11)} l ${q(90)} ${q(-34)} l ${q(150)} 0 l ${q(90)} ${q(34)} l ${q(90)} ${q(11)} l 0 ${q(11)}{\\p0}` });
+  }
+  return ev;
+}
+function boxRect(box, sw, sh, W, H, layout) {
+  const f = layout === 'fit' || layout === 'blur_fill' ? Math.min(W / sw, H / sh) : Math.max(W / sw, H / sh), c = boxIn(box, sw, sh, W, H, layout);
+  return { cx: c.fx * W, cy: c.fy * H, rw: ((box[3] - box[1]) / 1000) * sw * f, rh: ((box[2] - box[0]) / 1000) * sh * f };
+}
 function gradeFx(fx, total, W, H, warnings) {
   if (!fx) return [];
   const f = [];
@@ -447,7 +559,7 @@ async function processJob(j) {
   const sfx = [];
   for (const e of (Array.isArray(c.soundEffects) ? c.soundEffects : [])) {
     if (e && SFX[e.builtin]) { const f = await builtinSfx(e.builtin); if (f) sfx.push(Object.assign({}, e, { file: f })); else j.warnings.push('sound effect ' + e.builtin + ' could not be made'); }
-    else if (isHttps(e && e.audioUrl)) { sfx.push(e); want.push(e.audioUrl); } else j.warnings.push('sound effect skipped (only https links or built-in whoosh / impact / riser): ' + String(e && (e.audioUrl || e.builtin)).slice(0, 60));
+    else if (isHttps(e && e.audioUrl)) { sfx.push(e); want.push(e.audioUrl); } else j.warnings.push('sound effect skipped (only https links or the built-in ones: ' + Object.keys(SFX).join(' / ') + '): ' + String(e && (e.audioUrl || e.builtin)).slice(0, 60));
   }
   let n = 0;
   for (const url of want) {
@@ -459,7 +571,8 @@ async function processJob(j) {
   }
 
   // 2. one clean piece per scene (same size, frame rate and sound format)
-  const pieces = [];
+  const pieces = [], pointers = [];
+  let sceneAt = 0;
   for (let k = 0; k < scenes.length; k++) {
     const s = scenes[k];
     const { file, info } = files.get(s.source);
@@ -549,6 +662,15 @@ async function processJob(j) {
     args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-r', '30',
       '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-video_track_timescale', '30000', out);
     await run('ffmpeg', args, 900000).catch((e) => { throw new Error(`scene ${k + 1}: ${e.message}`); });
+    if (s.pointer && isBox(s.pointer.box)) {   // T4 part 2: placed in the finished frame; the zoom must be off or aimed at the same detail
+      const sameAim = !s.zoom || (isBox(s.zoom.focus) && s.zoom.focus.every((v, i) => Math.abs(v - s.pointer.box[i]) < 30));
+      if (split || s.type === 'image' || !info.width || !sameAim || fx.shake) j.warnings.push(`scene ${k + 1}: pointer left out (${!sameAim ? 'the zoom does not aim at that detail' : 'not on a split screen, a picture or a shaking shot'})`);
+      else {
+        const r = boxRect(s.pointer.box, Number(info.width), Number(info.height), W, H, s.layout), pa = Math.max(0, Math.min(d - 0.5, Number(s.pointer.at) || 0.2));
+        pointers.push(Object.assign(r, { a: sceneAt + pa, b: sceneAt + Math.min(d, pa + Math.max(0.6, Math.min(3, Number(s.pointer.duration) || 1.5))), kind: ['circle', 'arrow', 'both'].includes(s.pointer.kind) ? s.pointer.kind : 'circle', color: s.pointer.color }));
+      }
+    }
+    sceneAt += d;
     if (tin && TPREV.has(tin.kind)) await prevPass(out, pieces[k - 1] || null, tin, W, H, dir, k).catch((e) => j.warnings.push(`scene ${k + 1}: ${tin.kind} left out (${String(e.message).slice(0, 80)})`));
     pieces.push(out);
     setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length));
@@ -569,7 +691,9 @@ async function processJob(j) {
   let li = 0;
   // fonts used by this video (Anton, the elegant serif, the clean sans), fetched once
   const fontOf = {};
-  for (const name of new Set([...(Array.isArray(c.overlays) ? c.overlays : []).map((o) => o && o.style && o.style.font), c.captions && c.captions.font].filter(Boolean))) {
+  const capLook = c.captions && c.captions.style === 'words' && CAP_LOOKS.has(c.captions.look) ? c.captions.look : null;
+  if (c.captions && c.captions.look && c.captions.look !== 'pop' && !capLook) j.warnings.push(`captions look "${String(c.captions.look).slice(0, 12)}" not known; the pop look is used`);
+  for (const name of new Set([...(Array.isArray(c.overlays) ? c.overlays : []).map((o) => o && o.style && o.style.font), c.captions && c.captions.font, capLook && (capLook === 'box' ? 'sans' : c.captions.font || 'anton')].filter(Boolean))) {
     if (name !== 'anton' && !FONTS[name]) continue;
     fontOf[name] = await fontFile(name);
     if (!fontOf[name]) j.warnings.push(`${name} font could not be fetched; plain bold font used`);
@@ -577,6 +701,7 @@ async function processJob(j) {
   const anton = fontOf.anton || null;
   // word-by-word captions (T2): the speech in the edit's own sound, read by faster-whisper on this server
   const overlays = Array.isArray(c.overlays) ? c.overlays.slice() : [];
+  const assEv = [];   // T4 part 2: everything drawn with libass
   if (c.captions && c.captions.style === 'words') {
     setStep(j, 'captions', 80);
     let words = null;
@@ -587,7 +712,8 @@ async function processJob(j) {
     }
     const cs = Object.assign({ fontSize: 96, color: '#FFFFFF', strokeColor: '#000000', strokeWidth: 7, textAlign: 'center', font: c.captions.font || 'anton', animate: 'pop' }, c.captions.style_override || {});
     const yc = Math.max(0.3, Math.min(0.8, Number(c.captions.y) || 0.6));
-    (Array.isArray(words) ? words : []).slice(0, 160).forEach((w, i, all) => {
+    if (capLook) assEv.push(...captionEvents((Array.isArray(words) ? words : []).slice(0, 160), capLook, cs.font, Math.min(110, Math.max(60, Number(cs.fontSize) || 96)), yc + 0.05, total, W, H));
+    else (Array.isArray(words) ? words : []).slice(0, 160).forEach((w, i, all) => {
       const s0 = Number(w.s), e0 = Math.max(Number(w.e), s0 + 0.12), nx = all[i + 1] ? Number(all[i + 1].s) : e0 + 0.3;
       if (!(s0 >= 0) || s0 >= total) return;
       overlays.push({ kind: 'text', text: String(w.w || '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}'!?]+$/gu, '').toUpperCase(), start: s0, duration: round(Math.max(0.15, Math.min(nx, e0 + 0.25, total) - s0), 2),
@@ -607,6 +733,11 @@ async function processJob(j) {
     if (clean !== String(o.text || '').trim()) j.warnings.push('emoji left out of on-screen text');
     const lines = wrap(clean, maxChars);
     if (!lines.length) continue;
+    if (TEXT_ANIMS.has(st.animate) || st.look === 'box' || st.look === 'neon') {   // T4 part 2: drawn with libass
+      const bgA = st.background ? ffColor(st.background, null) : null;
+      assEv.push(...textEvent(o, lines, fs_, W, H, Math.round((Number(p.x) || 0) * W), boxW, st.strokeWidth !== undefined ? Math.max(0, Number(st.strokeWidth) || 0) : (bgA ? 0 : Math.max(3, Math.round(fs_ / 12)))));
+      continue;
+    }
     const lh = Math.round(fs_ * (Number(st.lineHeight) || 1.2));
     const top = Math.max(0, Math.round((Number(p.y) || 0) * H + ((Number(p.height) || 0) * H - lines.length * lh) / 2));
     const x0 = Math.round((Number(p.x) || 0) * W);
@@ -632,7 +763,10 @@ async function processJob(j) {
       draws.push(d);
     });
   }
-  const vchain = [...gradeFx(c.fx, total, W, H, j.warnings), ...draws];   // T4: the look and beat effects go under the text and logo
+  for (const pt of pointers) assEv.push(...pointerEvents(pt, W, H));
+  let assF = null;
+  if (assEv.length) { const af = path.join(dir, 'subs.ass'); fs.writeFileSync(af, assFile(W, H, assEv)); assF = `ass=filename=${af}:fontsdir=${path.join(WORK, 'fonts')}`; }
+  const vchain = [...gradeFx(c.fx, total, W, H, j.warnings), ...draws, ...(assF ? [assF] : [])];   // T4: the look and beat effects go under the text and logo
   const mix = ['[0:a]anull[a0]'];
   const mixIn = ['[a0]'];
   let idx = 1;
@@ -694,10 +828,16 @@ async function processJob(j) {
   fc.push(...mix);
   fc.push(`${mixIn.join('')}${mixIn.length > 1 ? `amix=inputs=${mixIn.length}:duration=first:normalize=0,` : ''}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`);
   const final = path.join(dir, 'final.mp4');
-  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', fc.join(';'),
+  const finish = (graph) => run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', graph,
     '-map', vchain.length || logoV ? '[v]' : '0:v', '-map', '[a]',
     ...(vchain.length || logoV ? ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']),
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(total), '-movflags', '+faststart', final], 1200000);
+  try { await finish(fc.join(';')); }
+  catch (e) {   // the libass layer failed: finish without it rather than lose the video
+    if (!assF) throw e;
+    j.warnings.push('animated text, caption looks and pointers left out: ' + String(e.message).slice(0, 100));
+    await finish(fc.join(';').split(',' + assF).join('').split(assF + ',').join('').split(assF).join('null'));
+  }
   // loudness: one quick correction so every video lands near -14 LUFS (TikTok/Reels level)
   const meas = await measureLufs(final);
   if (meas !== null && Math.abs(meas + 14) > 0.7) {
@@ -718,4 +858,4 @@ async function processJob(j) {
   if (Math.abs(j.length - total) > 0.6) j.warnings.push(`length ${j.length}s differs from plan ${total}s`);
 }
 
-module.exports = { submit, getJob, _test: { validate, ffColor, wrap, builtinSfx, atempoChain, transitionFx, gradeFx, TDEF, LOOKS } };
+module.exports = { submit, getJob, _test: { validate, ffColor, wrap, builtinSfx, atempoChain, transitionFx, gradeFx, TDEF, LOOKS, assColor, captionEvents, textEvent, pointerEvents, assFile, SFX } };
