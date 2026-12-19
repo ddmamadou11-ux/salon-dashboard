@@ -1561,6 +1561,16 @@ function edBrandCard(bc){
     '<button class="sgo pri" data-edbcsave="1">Save the brand card</button>' + (sv ? '<button class="sgo" data-edbcclose="1">Cancel</button>' : '') + '</div>';
   return h;
 }
+// 🔁 used before (doc 258): what the last videos already used; the Brain does not repeat it
+var EDHK = { teaser: 'teaser first', question: 'question', mid_action: 'mid-action', punch: 'zoom punch', as_found: 'strongest moment first' };
+var EDMU = { made: 'song made for it', native: 'real sound', voice: '🎤 owner\'s voice', sing: 'AI song with singing', instrumental: 'AI music', trend: '🔥 trending', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing' };
+function edRecentCard(rc){
+  if (!rc || !rc.length) return '';
+  return '<div class="card st"><details><summary class="h2" style="cursor:pointer">🔁 Used recently · ' + rc.length + '</summary><div class="muted">The Brain sees these and does not repeat a hook or a text line (the business name and the call to action may come back). Nothing to do here.</div>' +
+    rc.map(function(v){ return '<div class="sts"><div class="stt">' + esc(v.title) + ' <span class="muted">· ' + esc(v.at || '') + '</span></div><div class="muted">' +
+      esc([v.hook_style ? '🪝 ' + (EDHK[v.hook_style] || v.hook_style) : '', v.feeling || '', v.music ? (EDMU[v.music] || v.music) : '', v.seconds ? v.seconds + ' s' : ''].filter(Boolean).join(' · ')) + '</div>' +
+      ((v.texts && v.texts.length) || v.voice_first ? '<div class="muted">' + (v.texts || []).map(function(t){ return '“' + esc(t) + '”'; }).join(' ') + (v.voice_first ? ' 🎤 “' + esc(v.voice_first) + '”' : '') + '</div>' : '') + '</div>'; }).join('') + '</details></div>';
+}
 function edBrandKeep(){   // keep what was typed before the card is drawn again
   var slug = ST.pick, D = ED.bc && ED.bc[slug]; if (!D) return;
   var g = function(id){ var e = document.getElementById(id); return e ? e.value : null; };
@@ -1771,7 +1781,7 @@ function stEditor(r){
   if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open)) edLoad(slug);
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
-  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card);
+  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card) + edRecentCard(d.recent);
   if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>';
   var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
   vids.forEach(function(v){
