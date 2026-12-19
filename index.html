@@ -239,7 +239,7 @@ a{color:var(--blue)}
 .edbrain{border:2px solid var(--line,#e2ddd5);border-radius:12px;padding:8px 12px;margin-top:8px}.edbrain summary{cursor:pointer;font-weight:700}.edbrain div{margin-top:4px}
 .edq{border-left:4px solid var(--warn-f,#b7791f);background:var(--warn-b,#fbefd9);border-radius:10px;padding:8px 12px;margin-top:8px}.edq input{width:100%;box-sizing:border-box;border:2px solid var(--line,#e2ddd5);border-radius:10px;padding:8px;font-size:16px;font-family:inherit;margin-top:6px}
 .edsc{font-weight:800}.edsave{display:flex;gap:8px;align-items:center;font-size:14px;margin:6px 0}#ednewsavename{width:100%;box-sizing:border-box;border:1px solid var(--line,#e2ddd5);border-radius:10px;padding:8px;font:inherit}.ednf{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:4px 0;border-bottom:1px solid var(--line,#e2ddd5)}.ednf span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.edbar{height:8px;border-radius:99px;background:#eee8df;overflow:hidden;margin:2px 0 6px}.edbar i{display:block;height:100%;background:#2f7a46;transition:width .3s}#ednewtitle,#ednewwish{width:100%;box-sizing:border-box;border:1px solid var(--line,#e2ddd5);border-radius:10px;padding:8px;font:inherit;margin-top:8px}.edlogo{margin:8px 0;padding:10px;border-radius:12px;background:repeating-conic-gradient(#e9e4dc 0% 25%,#fff 0% 50%) 50%/16px 16px;text-align:center}.edlogo img{max-width:220px;max-height:110px}.edup{display:block;text-align:center;cursor:pointer}.edchip.on{border-color:var(--ink,#1d1b18);background:var(--ink,#1d1b18);color:#fff}.edprob{font-size:14px;margin:2px 0 0 8px}
-.edchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.edchip:disabled{opacity:.5;cursor:default}.edchip{border:1px solid var(--line,#e2ddd5);background:#fff;border-radius:999px;padding:6px 10px;font-size:14px;cursor:pointer}
+.edsw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #bbb;vertical-align:-1px}.edchips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.edchip:disabled{opacity:.5;cursor:default}.edchip{border:1px solid var(--line,#e2ddd5);background:#fff;border-radius:999px;padding:6px 10px;font-size:14px;cursor:pointer}
 .sgo{margin-top:10px;width:100%;min-height:44px;border-radius:12px;border:2px solid var(--line,#e2ddd5);background:#fff;font-weight:700;font-size:16px;cursor:pointer}
 .svc{display:inline-block;margin:3px 4px 0 0;font-size:14px;padding:3px 8px;border-radius:999px;background:#ece7df}
 .svc.on{background:#dff0e3}
@@ -1086,6 +1086,16 @@ document.addEventListener('click', function(e){
   var ecm = e.target.closest('[data-edchgmusic]'); if (ecm) { e.stopPropagation(); if (!ecm.disabled) { var txm = document.getElementById('edtxt'); if (txm) ED.draft = txm.value; ED.chgMusic = ED.chgMusic === ecm.getAttribute('data-edchgmusic') ? '' : ecm.getAttribute('data-edchgmusic'); stDraw(); } return; }
   var eq = e.target.closest('[data-edans]'); if (eq) { e.stopPropagation(); edAnswerQ(eq); return; }
   var el = e.target.closest('[data-edlogostyle]'); if (el) { e.stopPropagation(); edLogoStyle(el.getAttribute('data-edlogostyle')); return; }
+  var bq = e.target.closest('[data-edbclang],[data-edbccolor],[data-edbclook],[data-edbcopen],[data-edbcclose],[data-edbcsave]');
+  if (bq) { e.stopPropagation(); var sl = ST.pick, mm = ED.d[sl];
+    if (bq.hasAttribute('data-edbcsave')) return edBrandSave(bq);
+    if (bq.hasAttribute('data-edbcopen')) { ED.bcOpen = sl; if (ED.bc) delete ED.bc[sl]; }
+    else if (bq.hasAttribute('data-edbcclose')) { ED.bcOpen = ''; if (ED.bc) delete ED.bc[sl]; }
+    else { edBrandKeep(); var D = edBrandDraft(mm && mm.d && mm.d.brand_card);
+      if (bq.hasAttribute('data-edbclang')) { D.lang = bq.getAttribute('data-edbclang'); var li = document.getElementById('edbclang'); if (li) li.value = ''; }
+      if (bq.hasAttribute('data-edbccolor')) D.color = bq.getAttribute('data-edbccolor');
+      if (bq.hasAttribute('data-edbclook')) D.tlook = bq.getAttribute('data-edbclook'); }
+    edRedraw(sl); return; }
   var eg = e.target.closest('[data-ednewgo]'); if (eg) { e.stopPropagation(); edNewGo(eg); return; }
   var ek = e.target.closest('[data-ednewpick]'); if (ek) { e.stopPropagation(); edNewPick(); return; }
   var erf = e.target.closest('[data-ednewref]'); if (erf) { e.stopPropagation(); edNewPick('ref'); return; }
@@ -1432,7 +1442,7 @@ function edPost(body){
     .then(function(r){ return r.json(); }).catch(function(){ return { ok: false, error: 'network' }; });
 }
 function edHere(slug){ return ST.on && ST.tab === 'editor' && ST.pick === slug; }
-function edRedraw(slug){ if (ED.picking) return; if (edHere(slug)) { var y = window.scrollY || 0; stDraw(); window.scrollTo(0, y); } }
+function edRedraw(slug){ if (ED.picking) return; try { edBrandKeep(); } catch (e) {} if (edHere(slug)) { var y = window.scrollY || 0; stDraw(); window.scrollTo(0, y); } }
 function edWorking(d){ return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
 function edLoad(slug){
   if (ED.busy[slug]) return; ED.busy[slug] = true;
@@ -1521,6 +1531,47 @@ function edLogoCard(b){
     '<label class="sgo edup">' + (has ? '🔄 Change logo' : '⬆️ Upload logo') + '<input type="file" id="edlogo" accept="image/png,image/jpeg,image/webp" hidden></label>' +
     (has ? '<button class="sgo" data-edlogorm="1">Remove logo</button>' : '') +
     '<div class="muted" style="margin-top:8px">How it shows on the videos:</div><div class="edchips">' + EDLOGO.map(function(o){ return '<button class="edchip' + (o[0] === st ? ' on' : '') + '" data-edlogostyle="' + o[0] + '">' + esc(o[1]) + '</button>'; }).join('') + '</div></div>';
+}
+// 📇 the brand card (doc 257): what every edit for this business follows once it is saved
+var EDCOL = [['#FFD400', 'Yellow'], ['#FFFFFF', 'White'], ['#E6B85C', 'Gold'], ['#FF5FA2', 'Pink'], ['#FF3B30', 'Red'], ['#3B82F6', 'Blue'], ['#22C55E', 'Green']];
+var EDTL = [['auto', '🧠 Editor picks'], ['bold', 'Bold capitals'], ['elegant', 'Elegant serif'], ['clean', 'Clean, low']];
+var EDLANG = ['auto', 'English', 'French', 'Spanish'];
+function edBrandDraft(bc){
+  var slug = ST.pick; ED.bc = ED.bc || {};
+  if (!ED.bc[slug]) { var s = (bc && (bc.saved || bc.suggest)) || {}; ED.bc[slug] = { lang: s.lang || 'auto', cta: s.cta || '', color: /^#[0-9A-Fa-f]{6}$/.test(s.color || '') ? String(s.color).toUpperCase() : '#FFD400', tlook: s.look || 'auto', avoid: (s.avoid || []).join(', ') }; }
+  return ED.bc[slug];
+}
+function edBrandCard(bc){
+  if (!bc) return '';
+  var sv = bc.saved, slug = ST.pick, open = !sv || ED.bcOpen === slug;
+  var colName = function(c){ var f = EDCOL.filter(function(x){ return x[0] === String(c || '').toUpperCase(); })[0]; return f ? f[1] : c; };
+  var h = '<div class="card st"><div class="hrow"><div class="h2">📇 Brand card</div>' + (sv ? pill('Saved', 'ok') : pill('Not saved yet', 'warn')) + '</div>';
+  if (sv) h += '<div class="muted">' + esc('Every edit follows it · saved ' + (bc.at || '') + (bc.by ? ' by ' + bc.by : '')) + '</div>' +
+    '<div class="sts">🗣 ' + esc(sv.lang === 'auto' ? 'Language of the owner\'s words' : sv.lang) + ' · 🎨 <span class="edsw" style="background:' + esc(sv.color) + '"></span> ' + esc(colName(sv.color)) + ' · 🔤 ' + esc((EDTL.filter(function(x){ return x[0] === sv.look; })[0] || ['', sv.look])[1]) +
+    '<br>📣 ' + esc(sv.cta || 'the plan\'s call to action') + (sv.avoid && sv.avoid.length ? '<br>🚫 Never: ' + esc(sv.avoid.join(', ')) : '') + '</div>';
+  if (!open) return h + '<button class="sgo" data-edbcopen="1">✏️ Change the brand card</button></div>';
+  var D = edBrandDraft(bc);
+  h += (sv ? '' : '<div class="muted">Filled in from what we already know. Check it and save: nothing changes in the edits until it is saved.</div>') +
+    '<div class="slab">Language of the text on the video</div><div class="edchips">' + EDLANG.map(function(l){ return '<button class="edchip' + (D.lang === l ? ' on' : '') + '" data-edbclang="' + esc(l) + '">' + esc(l === 'auto' ? 'Same as the owner\'s words' : l) + '</button>'; }).join('') + '</div>' +
+    '<input class="sxi" id="edbclang" maxlength="30" placeholder="Another language, e.g. Portuguese" value="' + esc(EDLANG.indexOf(D.lang) < 0 ? D.lang : '') + '">' +
+    '<div class="slab">Call to action (the last text line)</div><input class="sxi" id="edbccta" maxlength="80" placeholder="e.g. Book: link in bio" value="' + esc(D.cta) + '">' +
+    '<div class="slab">Text colour (for the bold look)</div><div class="edchips">' + EDCOL.map(function(c){ return '<button class="edchip' + (D.color === c[0] ? ' on' : '') + '" data-edbccolor="' + c[0] + '"><span class="edsw" style="background:' + c[0] + '"></span> ' + esc(c[1]) + '</button>'; }).join('') + '</div>' +
+    '<div class="slab">Text look</div><div class="edchips">' + EDTL.map(function(t){ return '<button class="edchip' + (D.tlook === t[0] ? ' on' : '') + '" data-edbclook="' + t[0] + '">' + esc(t[1]) + '</button>'; }).join('') + '</div>' +
+    '<div class="slab">Never show or say (words or things, separated by commas)</div><textarea class="sxt" id="edbcavoid" maxlength="400" rows="2" placeholder="e.g. cheap, discount, prices">' + esc(D.avoid) + '</textarea>' +
+    '<button class="sgo pri" data-edbcsave="1">Save the brand card</button>' + (sv ? '<button class="sgo" data-edbcclose="1">Cancel</button>' : '') + '</div>';
+  return h;
+}
+function edBrandKeep(){   // keep what was typed before the card is drawn again
+  var slug = ST.pick, D = ED.bc && ED.bc[slug]; if (!D) return;
+  var g = function(id){ var e = document.getElementById(id); return e ? e.value : null; };
+  var l = g('edbclang'); if (l !== null && l.trim()) D.lang = l.trim().slice(0, 30);
+  var c = g('edbccta'); if (c !== null) D.cta = c; var a = g('edbcavoid'); if (a !== null) D.avoid = a;
+}
+function edBrandSave(b){
+  var slug = ST.pick; if (!slug || ED.busy[slug]) return; edBrandKeep();
+  var D = ED.bc[slug], args = { lang: D.lang || 'auto', cta: String(D.cta || '').trim().slice(0, 80), color: D.color, tlook: D.tlook, avoid: String(D.avoid || '').slice(0, 400) };
+  ED.busy[slug] = true; b.disabled = true; b.textContent = 'Saving…';
+  edPost({ act: 'brand_save', slug: slug, args: args }).then(function(r){ if (r && r.ok) { ED.bcOpen = ''; delete ED.bc[slug]; } edAnswer(slug, r); });
 }
 function edLogoStyle(style){
   var slug = ST.pick; if (!slug || ED.busy[slug]) return;
@@ -1720,7 +1771,7 @@ function stEditor(r){
   if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open)) edLoad(slug);
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
-  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {});
+  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card);
   if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>';
   var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
   vids.forEach(function(v){
