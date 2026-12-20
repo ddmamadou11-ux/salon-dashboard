@@ -1564,6 +1564,28 @@ function edBrandCard(bc){
 // 🔁 used before (doc 258): what the last videos already used; the Brain does not repeat it
 var EDHK = { teaser: 'teaser first', question: 'question', mid_action: 'mid-action', punch: 'zoom punch', as_found: 'strongest moment first' };
 var EDMU = { made: 'song made for it', native: 'real sound', voice: '🎤 owner\'s voice', sing: 'AI song with singing', instrumental: 'AI music', trend: '🔥 trending', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing' };
+// 📈 what worked (doc 259): the real numbers of each edit sent to posting, next to how it was made
+function edK(n){ n = Number(n); if (!isFinite(n)) return '—'; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(Math.round(n)); }
+function edResultsCard(rs){
+  if (!rs || !rs.length) return '';
+  var withN = rs.filter(function(x){ return x.stage === 'numbers'; }), ready = withN.filter(function(x){ return Number(x.days) >= 2; });
+  var best = ready.slice().sort(function(a, b){ return Number(b.views) - Number(a.views); })[0];
+  var h = '<div class="card st"><div class="h2">📈 How your edits did</div>' +
+    '<div class="muted">' + (ready.length >= 3 ? 'The Brain uses these as hints for the next edits: it leans toward what the best ones share.' : 'The Brain starts learning from these once 3 posted edits have numbers (' + ready.length + ' so far). Numbers come from the apps every 6 hours.') + '</div>';
+  if (best && ready.length >= 2) h += '<div class="sts">🏆 Best so far: <b>' + esc(best.title) + '</b> · ' + edK(best.views) + ' views' + (best.vs_usual != null ? ' · ' + esc(best.vs_usual) + '× your usual' : '') + '</div>';
+  rs.forEach(function(x){
+    var m = x.made || {}, made = [m.feeling || '', m.hook_style ? '🪝 ' + (EDHK[m.hook_style] || m.hook_style) : '', m.music ? (EDMU[m.music] || m.music) : '', m.seconds ? m.seconds + ' s' : '', m.template ? '⭐ ' + m.template : ''].filter(Boolean).join(' · ');
+    h += '<div class="sts"><div class="stt">' + esc(x.title) + (x.label ? ' <span class="muted">· version ' + esc(x.label) + '</span>' : '') + '</div>';
+    if (x.stage === 'numbers') {
+      h += '<div>' + edK(x.views) + ' views' + (x.er != null ? ' · ' + esc(x.er) + '% engagement' : '') + (x.vs_usual != null ? ' · <b>' + esc(x.vs_usual) + '× your usual</b>' : '') +
+        ' <span class="muted">· posted ' + esc(x.posted_at || '') + (x.days != null ? ', ' + esc(x.days) + ' day' + (x.days == 1 ? '' : 's') + ' ago' : '') + '</span></div>' +
+        '<div class="edchips">' + (x.apps || []).map(function(a){ return '<button class="edchip"' + (a.url ? ' data-mulink="' + esc(a.url) + '"' : ' disabled') + '>' + esc((EDAPP[a.platform] || a.platform) + ' ' + edK(a.views)) + (a.url ? ' ›' : '') + '</button>'; }).join('') + '</div>';
+    } else h += '<div class="muted">' + esc({ in_folder: '📤 In the To Post folder, not posted yet', waiting: '📤 In the posting line, not posted yet', no_numbers_yet: '✅ Posted ' + (x.posted_at || '') + ': the numbers come within 6 hours' }[x.stage] || '') + '</div>';
+    if (made) h += '<div class="muted">Made with: ' + esc(made) + '</div>';
+    h += '</div>';
+  });
+  return h + '</div>';
+}
 function edRecentCard(rc){
   if (!rc || !rc.length) return '';
   return '<div class="card st"><details><summary class="h2" style="cursor:pointer">🔁 Used recently · ' + rc.length + '</summary><div class="muted">The Brain sees these and does not repeat a hook or a text line (the business name and the call to action may come back). Nothing to do here.</div>' +
@@ -1781,7 +1803,7 @@ function stEditor(r){
   if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open)) edLoad(slug);
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
-  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card) + edRecentCard(d.recent);
+  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card) + edResultsCard(d.results) + edRecentCard(d.recent);
   if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>';
   var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
   vids.forEach(function(v){
