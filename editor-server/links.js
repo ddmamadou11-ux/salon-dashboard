@@ -53,6 +53,7 @@ function cleanUrl(u) {
 // What went wrong, in one word the page turns into plain words
 function kindOf(msg) {
   const m = String(msg || '');
+  if (/ip address is blocked|blocked from accessing/i.test(m)) return 'ip_blocked';
   if (/confirm you.?re not a bot|sign in to confirm|not a bot/i.test(m)) return 'bot_check';
   if (/rate.?limit|too many requests|\b429\b/i.test(m)) return 'rate_limit';
   if (/does not pass filter|too long/i.test(m)) return 'too_long';
@@ -82,11 +83,53 @@ async function probe(file) {
   };
 }
 
-// Download one public video into the work folder. keep=false deletes it after the check (the self-test).
-async function fetchOne(url, keep) {
-  const t0 = Date.now();
-  const tag = 'link-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
-  fs.mkdirSync(DIR, { recursive: true });
+// 🔗 an Instagram share link (instagram.com/share/…) → the reel's real address, the way a phone opens it (doc 261b).
+// Python + curl_cffi so the visit looks like Chrome. Every hop must stay on Instagram; a login page's "next" is read, never followed.
+const RESOLVE_PY = `
+import sys, re
+from urllib.parse import urljoin, urlparse, parse_qs, unquote
+from curl_cffi import requests
+u = sys.argv[1]
+extra = [h for h in sys.argv[2].split(',') if h]
+def ok_host(x):
+    h = (urlparse(x).hostname or '').lower()
+    return h == 'instagram.com' or h.endswith('.instagram.com') or h in extra
+def real(x):
+    p = urlparse(x)
+    if re.search(r'/(p|reels?|tv)/[A-Za-z0-9_-]+', p.path): return x
+    if '/accounts/login' in p.path:
+        n = parse_qs(p.query).get('next', [''])[0]
+        if n and re.search(r'/(p|reels?|tv)/[A-Za-z0-9_-]+', unquote(n)): return urljoin('https://www.instagram.com/', unquote(n))
+    return None
+for i in range(6):
+    if not ok_host(u): print('ERR left Instagram'); sys.exit(0)
+    r = requests.get(u, impersonate='chrome', allow_redirects=False, timeout=20)
+    loc = r.headers.get('location')
+    if r.status_code in (301, 302, 303, 307, 308) and loc:
+        u = urljoin(u, loc)
+        f = real(u)
+        if f: print('OK ' + f); sys.exit(0)
+        continue
+    f = real(u)
+    if f: print('OK ' + f); sys.exit(0)
+    m = re.search(r'https://www\\.instagram\\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reels?|tv)/[A-Za-z0-9_-]+/?', r.text or '')
+    print(('OK ' + m.group(0)) if m else 'ERR the share link did not lead to a reel (HTTP %d)' % r.status_code); sys.exit(0)
+print('ERR too many redirects')
+`;
+const EXTRA_HOSTS = process.env.EDITOR_LINK_TEST_HOSTS || '';   // tests only
+async function resolveShare(url) {
+  const r = await run(path.join(VENV, 'bin/python'), ['-I', '-c', RESOLVE_PY, url, EXTRA_HOSTS], 60000);
+  const line = (r.out.split('\n').pop() || '').trim();
+  if (line.startsWith('OK ')) {
+    const real = line.slice(3).split('#')[0];
+    if (platformOf(real) === 'instagram' || EXTRA_HOSTS) return { ok: true, url: real };
+  }
+  return { ok: false, error: line.startsWith('ERR ') ? line.slice(4) : ('could not open the share link' + (r.err ? ': ' + lastError(r.err) : '')) };
+}
+function isShare(url) { try { return platformOf(url) === 'instagram' && /^\/share\//.test(new URL(url).pathname); } catch { return false; } }
+
+// yt-dlp: the normal way
+async function viaYtdlp(url, tag) {
   const r = await run(YTDLP, [
     '--ignore-config', '--no-playlist', '--no-warnings', '--no-progress', '--no-mtime',
     '--use-extractors', 'all,-generic',
@@ -94,27 +137,86 @@ async function fetchOne(url, keep) {
     '--max-filesize', '300M', '--socket-timeout', '30', '--retries', '2',
     '-S', 'vcodec:h264,res:1920,ext:mp4:m4a', '-f', 'bv*+ba/b', '--merge-output-format', 'mp4',
     '-o', path.join(DIR, tag + '.%(ext)s'),
-    '--no-simulate', '--print', 'after_move:%(filepath)s\t%(extractor_key)s\t%(id)s',
+    '--no-simulate', '--print', 'after_move:%(filepath)s\t%(extractor_key)s\t%(id)s\t%(format_id)s\t%(acodec)s',
     url,
   ], 170000);
-  const secs = Math.round((Date.now() - t0) / 100) / 10;
-  const files = fs.readdirSync(DIR).filter((n) => n.startsWith(tag));
-  const drop = () => { for (const n of files) { try { fs.unlinkSync(path.join(DIR, n)); } catch {} } };
   const line = r.out.split('\n').filter((x) => x.includes('\t')).pop() || '';
-  const [file, site, id] = line.split('\t');
-  const okFile = file && fs.existsSync(file) && file.startsWith(DIR) ? file : null;
-  if (!okFile) {
-    drop();
-    const msg = r.killed ? 'timed out after 170 s' : (lastError(r.err) || (r.out ? 'does not pass filter (too long or live)' : 'no video came back'));
-    return { ok: false, seconds: secs, kind: kindOf(msg), error: msg };
+  const [file, site, id, fmt, acodec] = line.split('\t');
+  if (file && fs.existsSync(file) && file.startsWith(DIR)) {
+    return { ok: true, file, site: site || null, id: id || null, fmt: fmt || null, src_sound: acodec ? !/^(none|NA)$/i.test(acodec) : null, via: 'yt-dlp' };
   }
-  const info = await probe(okFile);
+  const msg = r.killed ? 'timed out after 170 s' : (lastError(r.err) || (r.out ? 'does not pass filter (too long or live)' : 'no video came back'));
+  return { ok: false, kind: kindOf(msg), error: msg };
+}
+
+// 🆓 TikTok backup (doc 261b): when TikTok blocks our server, tikwm.com (free, no key, no account) gives the video's address
+// and the file comes straight from TikTok's video servers (or tikwm's copy). Only for TikTok links.
+const TIKWM = process.env.EDITOR_TIKWM || 'https://www.tikwm.com';
+const MEDIA_OK = (u) => { try { const h = new URL(u).hostname.toLowerCase(); return /(^|\.)(tiktokcdn(-[a-z]+)?\.com|tiktokcdn\.com|tiktokv\.com|tikwm\.com|byteoversea\.com|ibytedtos\.com)$/.test(h) || (EXTRA_HOSTS && EXTRA_HOSTS.split(',').includes(h)); } catch { return false; } };
+async function download(u, file, limit) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 120000);
+  try {
+    const res = await fetch(u, { signal: ac.signal, redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', referer: 'https://www.tikwm.com/' } });
+    if (!res.ok || !res.body) return 'HTTP ' + res.status;
+    if (!MEDIA_OK(res.url || u)) return 'the video address left TikTok';
+    const out = fs.createWriteStream(file); let n = 0;
+    for await (const c of res.body) { n += c.length; if (n > limit) { out.destroy(); return 'the file is larger than 300 MB'; } if (!out.write(c)) await new Promise((r) => out.once('drain', r)); }
+    await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
+    return n > 20000 ? '' : 'the file was empty';
+  } catch (e) { return ac.signal.aborted ? 'timed out' : String(e && e.message || e).slice(0, 120); } finally { clearTimeout(t); }
+}
+async function viaTikwm(url, tag) {
+  let j = null;
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 30000);
+  try {
+    const res = await fetch(TIKWM + '/api/?hd=1&url=' + encodeURIComponent(url), { signal: ac.signal, headers: { accept: 'application/json' } });
+    j = await res.json();
+  } catch (e) { return { ok: false, kind: 'timeout', error: 'tikwm did not answer' }; } finally { clearTimeout(t); }
+  if (!j || j.code !== 0 || !j.data) return { ok: false, kind: /limit/i.test(String(j && j.msg)) ? 'rate_limit' : 'not_found', error: 'tikwm: ' + String((j && j.msg) || 'no answer').slice(0, 120) };
+  const d = j.data;
+  if (!d.play && !d.hdplay && Array.isArray(d.images)) return { ok: false, kind: 'not_found', error: 'this TikTok is a photo slideshow, not a video' };
+  if (Number(d.duration) > 300) return { ok: false, kind: 'too_long', error: 'longer than 5 minutes' };
+  const abs = (x) => (x ? (/^https?:\/\//.test(x) ? x : TIKWM + (x.startsWith('/') ? '' : '/') + x) : '');
+  const id = String(d.id || '').replace(/\D/g, '');
+  const tries = [abs(d.hdplay), abs(d.play), id ? TIKWM + '/video/media/hdplay/' + id + '.mp4' : '', id ? TIKWM + '/video/media/play/' + id + '.mp4' : ''].filter((x, i, a) => x && a.indexOf(x) === i);
+  const file = path.join(DIR, tag + '.mp4');
+  let err = 'no video address';
+  for (const u of tries) {
+    if (!MEDIA_OK(u)) { err = 'the video address left TikTok'; continue; }
+    err = await download(u, file, 300 * 1048576);
+    if (!err) return { ok: true, file, site: 'TikTok', id: id || null, fmt: u.includes('hdplay') || u === abs(d.hdplay) ? 'hd' : 'sd', src_sound: null, via: 'tikwm' };
+    try { fs.unlinkSync(file); } catch {}
+  }
+  return { ok: false, kind: 'other', error: 'tikwm: ' + err };
+}
+
+// Download one public video into the work folder. keep=false deletes it after the check (the self-test).
+async function fetchOne(url, keep) {
+  const t0 = Date.now();
+  const tag = 'link-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
+  fs.mkdirSync(DIR, { recursive: true });
+  const secs = () => Math.round((Date.now() - t0) / 100) / 10;
+  const drop = () => { for (const n of fs.readdirSync(DIR).filter((x) => x.startsWith(tag))) { try { fs.unlinkSync(path.join(DIR, n)); } catch {} } };
+  let real = url, real_url = null;
+  if (isShare(url)) {
+    const s = await resolveShare(url);
+    if (!s.ok) return { ok: false, seconds: secs(), kind: 'share', error: s.error };
+    real = real_url = s.url;
+  }
+  let r = await viaYtdlp(real, tag);
+  if (!r.ok && platformOf(real) === 'tiktok' && r.kind !== 'too_long') {
+    drop();
+    const b = await viaTikwm(real, tag);
+    r = b.ok ? { ...b, first_error: r.error } : { ok: false, kind: r.kind, error: r.error + ' · backup ' + b.error, backup_kind: b.kind };
+  }
+  if (!r.ok) { drop(); return { ok: false, seconds: secs(), real_url, ...r }; }
+  const info = await probe(r.file);
   if (!info || !info.width || !(info.length > 0.5)) {
     drop();
-    return { ok: false, seconds: secs, kind: 'other', error: 'the file that came back is not a playable video' };
+    return { ok: false, seconds: secs(), real_url, kind: 'other', error: 'the file that came back is not a playable video' };
   }
   if (!keep) drop();
-  return { ok: true, seconds: secs, site: site || null, id: id || null, file: keep ? okFile : null, ...info };
+  return { ok: true, seconds: secs(), real_url, site: r.site, id: r.id, via: r.via, fmt: r.fmt, src_sound: r.src_sound, first_error: r.first_error || null, file: keep ? r.file : null, ...info };
 }
 
 let busy = false;
@@ -196,4 +298,4 @@ function startUpdates() {
   setInterval(() => selfUpdate(false), 3 * 3600 * 1000).unref();
 }
 
-module.exports = { test, tools, lastTest, fetchOne, cleanUrl, platformOf, kindOf, startUpdates, selfUpdate, DEFAULTS };
+module.exports = { test, tools, lastTest, fetchOne, resolveShare, viaTikwm, isShare, cleanUrl, platformOf, kindOf, startUpdates, selfUpdate, DEFAULTS };
