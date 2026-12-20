@@ -13,6 +13,7 @@ const music = require('./music');
 const voice = require('./voice');   // 🎤 the owner's voice (doc 253)
 const clips = require('./clips');
 const review = require('./review');
+const links = require('./links');   // 🔗 video links: TikTok, Instagram, YouTube from a link, free (doc 260)
 
 const KEY = (process.env.EDITOR_KEY || '').trim();
 const KEY_OK = /^[A-Za-z0-9]{24,}$/.test(KEY);
@@ -72,6 +73,8 @@ async function checkTools() {
     beat_synced_edit: beat,
     skills,
     code: git.ok ? git.out : null,
+    links: await links.tools().catch(() => null),   // 🔗 doc 260 (not a problem when missing: only the link box needs it)
+    links_last_test: links.lastTest(),
   };
   const problems = [];
   if (!tools.ffmpeg) problems.push('FFmpeg missing');
@@ -223,6 +226,12 @@ const server = http.createServer(async (req, res) => {
       const r = await review.copy(body);
       return send(res, r.code, r.body);
     }
+    if (req.method === 'POST' && url.pathname === '/links/test') {   // 🔗 the self-test: one public video per platform, downloaded and deleted (doc 260)
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await links.test(body);
+      return send(res, r.code, r.body);
+    }
     if (req.method === 'POST' && url.pathname === '/voice/prepare') {   // 🎤 the owner's recording → a clean MP3 for ElevenLabs (doc 253)
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
@@ -239,4 +248,5 @@ const server = http.createServer(async (req, res) => {
     return send(res, 500, { ok: false, error: String(e && e.message || e).slice(0, 300) });
   }
 });
+links.startUpdates();
 server.listen(PORT, process.env.EDITOR_BIND || '127.0.0.1', () => console.log('editor server on ' + PORT + (KEY_OK ? '' : ' (NO PASSWORD SET)')));

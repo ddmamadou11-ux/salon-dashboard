@@ -11,7 +11,7 @@ STATE=/var/lib/editor
 TOOLS=/opt/editor/tools
 VENV=/opt/editor/venv
 EH=/home/editor
-TOTAL=9
+TOTAL=10
 N=0
 LABEL="starting"
 
@@ -120,6 +120,23 @@ as_editor "cd ~ && timeout 120 npx -y ffmpeg-skill doctor </dev/null" > "$STATE/
 step "speech model"
 as_editor "$VENV/bin/python -c \"from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')\"" \
   || fail "speech model download failed"
+
+# ---------------------------------------------------------------- 10
+step "video link tools"
+# 🔗 doc 260: yt-dlp gets public TikTok / Instagram / YouTube videos from a link, free. curl_cffi makes the request look like Chrome
+# (Instagram's logged-out page needs it). Deno lets yt-dlp read YouTube's player. The server updates yt-dlp by itself every day.
+as_editor "$VENV/bin/pip install -q --disable-pip-version-check -U 'yt-dlp[default,curl-cffi]'" || fail "yt-dlp install failed"
+if ! command -v deno >/dev/null; then
+  case "$(uname -m)" in aarch64) DA=aarch64 ;; *) DA=x86_64 ;; esac
+  DZ="deno-$DA-unknown-linux-gnu.zip"
+  D=$(mktemp -d)
+  if curl -fsSL "https://github.com/denoland/deno/releases/latest/download/$DZ" -o "$D/$DZ" \
+     && curl -fsSL "https://github.com/denoland/deno/releases/latest/download/$DZ.sha256sum" -o "$D/sum" \
+     && [ "$(grep -oiE '[0-9a-f]{64}' "$D/sum" | head -1 | tr A-F a-f)" = "$(sha256sum "$D/$DZ" | cut -d' ' -f1)" ]; then
+    unzip -o -q "$D/$DZ" -d /usr/local/bin && chmod 755 /usr/local/bin/deno || fail "deno unpack failed (YouTube links may not work)"
+  else fail "deno download or checksum failed (YouTube links may not work)"; fi
+  rm -rf "$D"
+fi
 
 # ---------------------------------------------------------------- done
 sha256sum "$APP/install.sh" > "$STATE/install.sha"
