@@ -1079,6 +1079,7 @@ document.addEventListener('click', function(e){
   var mu = e.target.closest('[data-mu]'); if (mu) { e.stopPropagation(); muRun(mu); return; }
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
   var eq = e.target.closest('[data-edpost]'); if (eq) { e.stopPropagation(); edSendPost(eq); return; }
+  var elt = e.target.closest('[data-edlinktest]'); if (elt) { e.stopPropagation(); if (!elt.disabled) edLinkTest(elt); return; }
   var eo = e.target.closest('[data-edopen]'); if (eo) { e.stopPropagation(); ED.open = ED.open === eo.getAttribute('data-edopen') ? '' : eo.getAttribute('data-edopen'); ED.draft = ''; ED.chgMusic = ''; stDraw(); var ta = document.getElementById('edtxt'); if (ta) ta.focus(); return; }
   var ec = e.target.closest('[data-edchip]'); if (ec) { e.stopPropagation(); var tx = document.getElementById('edtxt'); if (tx) { tx.value = (tx.value ? tx.value.replace(/[\s,.]*$/, '') + ', ' : '') + ec.getAttribute('data-edchip'); ED.draft = tx.value; tx.focus(); } return; }
   var es = e.target.closest('[data-edsend]'); if (es) { e.stopPropagation(); edChange(es); return; }
@@ -1443,7 +1444,7 @@ function edPost(body){
 }
 function edHere(slug){ return ST.on && ST.tab === 'editor' && ST.pick === slug; }
 function edRedraw(slug){ if (ED.picking) return; try { edBrandKeep(); } catch (e) {} if (edHere(slug)) { var y = window.scrollY || 0; stDraw(); window.scrollTo(0, y); } }
-function edWorking(d){ return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
+function edWorking(d){ var lt = d.link_test; if (lt && (lt.status === 'queued' || lt.status === 'testing') && Number(lt.minutes) < 16) return true; return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
 function edLoad(slug){
   if (ED.busy[slug]) return; ED.busy[slug] = true;
   edPost({ act: 'view', slug: slug }).then(function(r){
@@ -1586,6 +1587,42 @@ function edResultsCard(rs){
   });
   return h + '</div>';
 }
+// 🔗 the free video-link test (doc 261): can the editor server fetch a public TikTok, Instagram reel and YouTube Short from a link?
+var EDLK = { login: 'The site asked for a login (a private or age-locked post, or the site is blocking logged-out visits right now).', bot_check: 'The site asked the server to prove it is not a robot.',
+  rate_limit: 'Too many tries from the server for now. It works again later.', region: 'Not available in the server\'s country.', not_found: 'The video is gone, or the link is not a video.',
+  too_long: 'Longer than 5 minutes, or a live video.', timeout: 'The site did not answer in time.', other: 'It did not work.' };
+var EDLS = [['tiktok', 'TikTok'], ['instagram', 'Instagram reel'], ['youtube', 'YouTube Short'], ['yours', 'Your link']];
+function edLinkCard(lt){
+  var run = lt && (lt.status === 'queued' || lt.status === 'testing') && Number(lt.minutes) < 16;
+  var h = '<div class="card st"><div class="hrow"><div class="h2">🔗 Video links</div>' + (run ? pill('Testing…', 'warn') : lt && lt.status === 'done' ? pill('Tested', 'ok') : '') + '</div>' +
+    '<div class="muted">Soon you can paste a TikTok, Instagram or YouTube link instead of uploading a reference video. This test checks the server can fetch each site: free, no account, nothing kept. It also runs by itself every night.</div>';
+  if (run) h += '<div class="sts">🧪 Testing each site now' + (lt.own_url ? ' and your link' : '') + '. It takes 1 to 3 minutes; this page updates by itself.</div>';
+  else if (lt && lt.status === 'failed') h += '<div class="stw">⚠️ The last test could not run: ' + esc(lt.error || 'no answer') + '</div>';
+  if (lt && lt.results) {
+    EDLS.forEach(function(s){
+      var r = lt.results[s[0]]; if (!r) return;
+      var name = s[0] === 'yours' ? 'Your link' + (r.of ? ' (' + (EDAPP[r.of] || r.of) + ')' : '') : s[1];
+      h += '<div class="sts"><div class="stt">' + (r.ok ? '✅ ' : '❌ ') + esc(name) + (r.ok ? ' · works' : '') + '</div>';
+      if (r.ok) h += '<div class="muted">' + esc([r.width && r.height ? r.width + '×' + r.height : '', r.length ? r.length + ' s' : '', r.sound === false ? 'no sound' : '', r.seconds ? 'fetched in ' + r.seconds + ' s' : ''].filter(Boolean).join(' · ')) + '</div>';
+      else h += '<div>' + esc(EDLK[r.kind] || EDLK.other) + '</div>' + (r.error && (r.kind === 'other' || !EDLK[r.kind]) ? '<div class="muted">' + esc(r.error) + '</div>' : '');
+      if (s[0] === 'yours' && lt.own_url) h += '<div class="muted" style="word-break:break-all">' + esc(lt.own_url) + '</div>';
+      h += '</div>';
+    });
+    var t = lt.tools || {};
+    h += '<div class="muted">Last test: ' + esc(lt.at || '') + (lt.auto ? ' (nightly check)' : lt.by ? ' (by ' + esc(lt.by) + ')' : '') +
+      (t.yt_dlp ? ' · yt-dlp ' + esc(t.yt_dlp) + ' · Chrome look-alike ' + (t.chrome_lookalike ? 'on' : 'OFF') + ' · YouTube helper ' + (t.deno ? 'on' : 'OFF') : '') + '</div>';
+  } else if (!run && !(lt && lt.status === 'failed')) h += '<div class="muted">No test yet.</div>';
+  h += '<input class="sxi" id="edlinkurl" type="url" inputmode="url" maxlength="500" placeholder="Optional: paste a link to try" value="' + esc(ED.lurl || '') + '"' + (run ? ' disabled' : '') + '>' +
+    '<button class="sgo" data-edlinktest="1"' + (run ? ' disabled' : '') + '>' + (run ? 'Testing…' : '🧪 Test now') + '</button>';
+  return h + '</div>';
+}
+function edLinkTest(b){
+  var slug = ST.pick; if (!slug || ED.busy[slug]) return;
+  var e = document.getElementById('edlinkurl'), u = e ? e.value.trim() : '';
+  if (u && !/^https?:\/\/([a-z0-9-]+\.)*(tiktok\.com|instagram\.com|youtube\.com|youtu\.be)\//i.test(u)) { stToast('Paste a TikTok, Instagram or YouTube link, or leave the box empty.', true); return; }
+  ED.lurl = u; ED.busy[slug] = true; b.disabled = true; b.textContent = 'Starting…';
+  edPost({ act: 'link_test', slug: slug, args: u ? { url: u } : {} }).then(function(r){ edAnswer(slug, r); });
+}
 function edRecentCard(rc){
   if (!rc || !rc.length) return '';
   return '<div class="card st"><details><summary class="h2" style="cursor:pointer">🔁 Used recently · ' + rc.length + '</summary><div class="muted">The Brain sees these and does not repeat a hook or a text line (the business name and the call to action may come back). Nothing to do here.</div>' +
@@ -1594,6 +1631,7 @@ function edRecentCard(rc){
       ((v.texts && v.texts.length) || v.voice_first ? '<div class="muted">' + (v.texts || []).map(function(t){ return '“' + esc(t) + '”'; }).join(' ') + (v.voice_first ? ' 🎤 “' + esc(v.voice_first) + '”' : '') + '</div>' : '') + '</div>'; }).join('') + '</details></div>';
 }
 function edBrandKeep(){   // keep what was typed before the card is drawn again
+  var lu = document.getElementById('edlinkurl'); if (lu) ED.lurl = lu.value;   // 🔗 the link-test box too
   var slug = ST.pick, D = ED.bc && ED.bc[slug]; if (!D) return;
   var g = function(id){ var e = document.getElementById(id); return e ? e.value : null; };
   var l = g('edbclang'); if (l !== null && l.trim()) D.lang = l.trim().slice(0, 30);
@@ -1804,7 +1842,7 @@ function stEditor(r){
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
   var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card) + edResultsCard(d.results) + edRecentCard(d.recent);
-  if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>';
+  if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>' + edLinkCard(d.link_test);
   var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
   vids.forEach(function(v){
     var job = v.job || {}, working = job.status === 'queued' || job.status === 'working';
@@ -1855,7 +1893,7 @@ function stEditor(r){
     (fb.length ? '<div class="muted" style="margin-top:8px">Your recent picks, changes and answers:</div>' : '') +
     fb.map(function(f){ return '<div class="sts">' + esc(f.at) + ' · ' + (f.kind === 'pick' ? '✅ picked ' + esc(f.label) : f.kind === 'answer' ? '❓ ' + esc(f.question || '') + ' → “' + esc(f.text || '') + '”' : '✏️ ' + esc(f.label) + ': “' + esc(f.text || '') + '”') + '</div>'; }).join('') + '</div>';
   if (edWorking(d)) edPollLater(slug);
-  return h;
+  return h + edLinkCard(d.link_test);
 }
 function stCoach(r){
   if (!ST.pick) {
