@@ -1588,7 +1588,7 @@ function edResultsCard(rs){
   return h + '</div>';
 }
 // 🔗 the free video-link test (doc 261): can the editor server fetch a public TikTok, Instagram reel and YouTube Short from a link?
-var EDLK = { login: 'The site asked for a login (a private or age-locked post, or the site is blocking logged-out visits right now).', bot_check: 'The site asked the server to prove it is not a robot.',
+var EDLK = { ip_blocked: 'The site blocks our server\'s internet address.', share: 'Could not open this share link. Paste the reel\'s own address, or upload the video.', login: 'The site asked for a login (a private or age-locked post, or the site is blocking logged-out visits right now).', bot_check: 'The site asked the server to prove it is not a robot.',
   rate_limit: 'Too many tries from the server for now. It works again later.', region: 'Not available in the server\'s country.', not_found: 'The video is gone, or the link is not a video.',
   too_long: 'Longer than 5 minutes, or a live video.', timeout: 'The site did not answer in time.', other: 'It did not work.' };
 var EDLS = [['tiktok', 'TikTok'], ['instagram', 'Instagram reel'], ['youtube', 'YouTube Short'], ['yours', 'Your link']];
@@ -1603,8 +1603,14 @@ function edLinkCard(lt){
       var r = lt.results[s[0]]; if (!r) return;
       var name = s[0] === 'yours' ? 'Your link' + (r.of ? ' (' + (EDAPP[r.of] || r.of) + ')' : '') : s[1];
       h += '<div class="sts"><div class="stt">' + (r.ok ? '✅ ' : '❌ ') + esc(name) + (r.ok ? ' · works' : '') + '</div>';
-      if (r.ok) h += '<div class="muted">' + esc([r.width && r.height ? r.width + '×' + r.height : '', r.length ? r.length + ' s' : '', r.sound === false ? 'no sound' : '', r.seconds ? 'fetched in ' + r.seconds + ' s' : ''].filter(Boolean).join(' · ')) + '</div>';
-      else h += '<div>' + esc(EDLK[r.kind] || EDLK.other) + '</div>' + (r.error && (r.kind === 'other' || !EDLK[r.kind]) ? '<div class="muted">' + esc(r.error) + '</div>' : '');
+      if (r.ok) h += '<div class="muted">' + esc([r.width && r.height ? r.width + '×' + r.height : '', r.length ? r.length + ' s' : '',
+          r.sound === false ? (r.src_sound === false ? 'no sound (the original has none)' : r.src_sound === true ? '⚠️ sound lost on the way' : 'no sound') : '',
+          r.seconds ? 'fetched in ' + r.seconds + ' s' : ''].filter(Boolean).join(' · ')) + '</div>' +
+          (r.via === 'tikwm' ? '<div class="muted">🆓 Came through the free TikTok backup (tikwm.com), because TikTok blocks the server.</div>' : '');
+      else h += '<div>' + esc(EDLK[r.kind] || EDLK.other) + '</div>' +
+          (r.backup_kind ? '<div>Free backup (tikwm.com): ' + esc((EDLK[r.backup_kind] || EDLK.other).toLowerCase()) + '</div>' : '') +
+          (r.error && (r.kind === 'other' || r.kind === 'share' || r.backup_kind === 'other' || !EDLK[r.kind]) ? '<div class="muted">' + esc(r.error) + '</div>' : '');
+      if (r.real_url) h += '<div class="muted" style="word-break:break-all">Opened as: ' + esc(r.real_url) + '</div>';
       if (s[0] === 'yours' && lt.own_url) h += '<div class="muted" style="word-break:break-all">' + esc(lt.own_url) + '</div>';
       h += '</div>';
     });
