@@ -1100,8 +1100,10 @@ document.addEventListener('click', function(e){
   var eg = e.target.closest('[data-ednewgo]'); if (eg) { e.stopPropagation(); edNewGo(eg); return; }
   var ek = e.target.closest('[data-ednewpick]'); if (ek) { e.stopPropagation(); edNewPick(); return; }
   var erf = e.target.closest('[data-ednewref]'); if (erf) { e.stopPropagation(); edNewPick('ref'); return; }
+  var elg = e.target.closest('[data-ednewlinkget]'); if (elg) { e.stopPropagation(); if (!elg.disabled) edNewLink(); return; }
+  var elx = e.target.closest('[data-ednewlinkx]'); if (elx) { e.stopPropagation(); var nwl = edNew(); if (!nwl.up) { nwl.link = null; nwl.save = false; edRedraw(ST.pick); } return; }
   var erx = e.target.closest('[data-ednewrefx]'); if (erx) { e.stopPropagation(); var nwx = edNew(); if (!nwx.up) { nwx.ref = null; nwx.save = false; edRedraw(ST.pick); } return; }
-  var etp = e.target.closest('[data-ednewtpl]'); if (etp) { e.stopPropagation(); var nwt = edNew(), tid = etp.getAttribute('data-ednewtpl'); if (!nwt.up) { nwt.tpl = nwt.tpl === tid ? '' : tid; if (nwt.tpl) { nwt.ref = null; nwt.save = false; } edRedraw(ST.pick); } return; }
+  var etp = e.target.closest('[data-ednewtpl]'); if (etp) { e.stopPropagation(); var nwt = edNew(), tid = etp.getAttribute('data-ednewtpl'); if (!nwt.up) { nwt.tpl = nwt.tpl === tid ? '' : tid; if (nwt.tpl) { nwt.ref = null; nwt.link = null; nwt.save = false; } edRedraw(ST.pick); } return; }
   var etr = e.target.closest('[data-edtplrm]'); if (etr) { e.stopPropagation(); edTplRemove(etr); return; }
   var ex = e.target.closest('[data-ednewclear]'); if (ex) { e.stopPropagation(); edNewClear(); return; }
   var es2 = e.target.closest('[data-ednewstop]'); if (es2) { e.stopPropagation(); edNewStop(); return; }
@@ -1595,7 +1597,7 @@ var EDLS = [['tiktok', 'TikTok'], ['instagram', 'Instagram reel'], ['youtube', '
 function edLinkCard(lt){
   var run = lt && (lt.status === 'queued' || lt.status === 'testing') && Number(lt.minutes) < 16;
   var h = '<div class="card st"><div class="hrow"><div class="h2">🔗 Video links</div>' + (run ? pill('Testing…', 'warn') : lt && lt.status === 'done' ? pill('Tested', 'ok') : '') + '</div>' +
-    '<div class="muted">Soon you can paste a TikTok, Instagram or YouTube link instead of uploading a reference video. This test checks the server can fetch each site: free, no account, nothing kept. It also runs by itself every night.</div>';
+    '<div class="muted">In 🎬 New edit you can paste a TikTok or Instagram link instead of uploading a reference video. This test checks the server can still fetch each site: free, no account, nothing kept. It also runs by itself every night.</div>';
   if (run) h += '<div class="sts">🧪 Testing each site now' + (lt.own_url ? ' and your link' : '') + '. It takes 1 to 3 minutes; this page updates by itself.</div>';
   else if (lt && lt.status === 'failed') h += '<div class="stw">⚠️ The last test could not run: ' + esc(lt.error || 'no answer') + '</div>';
   if (lt && lt.results) {
@@ -1717,7 +1719,22 @@ function edNewRef(f){   // 🎞 the video whose style to copy (only its style: n
   var nw = edNew(); if (nw.up) return;
   if (!edMime(f)) return stToast(f.name + ' is not a video.', true);
   if (f.size > 300 * 1048576) return stToast('The reference must be under 300 MB.', true);
-  nw.ref = f; nw.tpl = ''; edRedraw(ST.pick);
+  nw.ref = f; nw.link = null; nw.tpl = ''; edRedraw(ST.pick);
+}
+// 🔗 doc 262: the server fetches the TikTok / Instagram video into the private storage; only its style is copied
+function edNewLink(){
+  var slug = ST.pick, nw = edNew(); if (!slug || nw.up || nw.linkBusy) return;
+  var e = document.getElementById('ednewlink'), u = (e ? e.value : nw.linkUrl || '').trim(); nw.linkUrl = u;
+  if (!u) return stToast('Paste a TikTok or Instagram link first.', true);
+  if (/^https?:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be)\//i.test(u)) return stToast('YouTube blocks our server, so YouTube links cannot be fetched. Save the video and upload it instead.', true);
+  if (!/^https?:\/\/([a-z0-9-]+\.)*(tiktok\.com|instagram\.com)\/\S+$/i.test(u)) return stToast('Paste a TikTok or Instagram link (Share → Copy link in the app).', true);
+  nw.linkBusy = true; edRedraw(slug);
+  edPost({ act: 'ref_link', slug: slug, args: { url: u } }).then(function(r){
+    nw.linkBusy = false;
+    if (r && r.ok && r.ref && r.ref.id) { nw.link = r.ref; nw.ref = null; nw.tpl = ''; nw.linkUrl = ''; }
+    stToast((r && (r.msg || r.hint || ERR[r.error])) || 'No connection right now. Try again.', !(r && r.ok && r.ref));
+    edRedraw(slug);
+  });
 }
 function edTplRemove(b){
   var slug = ST.pick, id = b.getAttribute('data-edtplrm'), nm = b.getAttribute('data-name') || 'this template'; if (!slug || ED.busy[slug]) return;
@@ -1741,10 +1758,15 @@ function edNewCard(d){
       '<div class="muted">' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' · ' + edMB(tot) + ' <button class="edchip" data-ednewclear="1">Clear</button></div>';
     var tps = d.templates || [];
     h += '<div class="muted" style="margin-top:10px">🎞 Make it look like a video you like (optional): only its style is copied, never its footage or words.</div>';
-    if (nw.ref) h += '<div class="ednf"><span>🎞 ' + esc(nw.ref.name) + '</span><span class="muted">' + edMB(nw.ref.size) + ' <button class="edchip" data-ednewrefx="1">✖</button></span></div>' +
+    if (nw.ref || nw.link) h += (nw.ref ? '<div class="ednf"><span>🎞 ' + esc(nw.ref.name) + '</span><span class="muted">' + edMB(nw.ref.size) + ' <button class="edchip" data-ednewrefx="1">✖</button></span></div>'
+        : '<div class="ednf"><span>🔗 ' + esc(nw.link.label || 'Video from a link') + '</span><span class="muted"><button class="edchip" data-ednewlinkx="1">✖</button></span></div>') +
       '<label class="edsave"><input type="checkbox" id="ednewsave"' + (nw.save ? ' checked' : '') + '> ⭐ Save its style as a template</label>' +
       (nw.save ? '<input id="ednewsavename" maxlength="60" placeholder="Template name, e.g. Exotic car reel" value="' + esc(nw.saveName || '') + '">' : '');
-    else h += '<button class="sgo" data-ednewref="1">🎞 Choose a reference video</button>';
+    else h += '<button class="sgo" data-ednewref="1"' + (nw.linkBusy ? ' disabled' : '') + '>🎞 Choose a reference video</button>' +
+      // 🔗 doc 262: or a TikTok / Instagram link: the server fetches the video into the private storage
+      '<div class="muted" style="margin-top:6px">…or paste a TikTok or Instagram link (Share → Copy link in the app):</div>' +
+      '<input class="sxi" id="ednewlink" type="url" inputmode="url" maxlength="500" placeholder="https://www.tiktok.com/@… or instagram.com/reel/…" value="' + esc(nw.linkUrl || '') + '"' + (nw.linkBusy ? ' disabled' : '') + '>' +
+      '<button class="sgo" data-ednewlinkget="1"' + (nw.linkBusy ? ' disabled' : '') + '>' + (nw.linkBusy ? '⏳ Getting the video… (up to a minute)' : '🔗 Get video') + '</button>';
     if (tps.length) h += '<div class="muted" style="margin-top:8px">…or use a style you saved:</div><div class="edchips">' + tps.map(function(t){ return '<button class="edchip' + (String(nw.tpl) === String(t.id) ? ' on' : '') + '" data-ednewtpl="' + esc(t.id) + '">⭐ ' + esc(t.name) + '</button>'; }).join('') + '</div>' +
       '<details><summary class="muted">Your templates</summary>' + tps.map(function(t){ return '<div class="ednf"><span>⭐ ' + esc(t.name) + ' <span class="muted">· ' + esc(edCut(t.summary || '', 70)) + (t.uses ? ' · used ' + t.uses + '×' : '') + '</span></span><button class="edchip" data-edtplrm="' + esc(t.id) + '" data-name="' + esc(t.name) + '">Remove</button></div>'; }).join('') + '</details>';
     h += '<div class="muted" style="margin-top:10px">🎵 Music, chosen before the edit so the cuts follow it:</div>' + edMusicChips(nw.music || 'auto', 'data-ednewmusic');
@@ -1772,10 +1794,12 @@ function edNewGo(){
   var slug = ST.pick, nw = edNew(); if (!slug || nw.up || ED.busy[slug]) return;
   if (!nw.files.length) return stToast('Choose the clips first.', true);
   var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
-  stAsk('Edit ' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' (' + edMB(tot) + ')' + (nw.ref ? ' like your reference' + (nw.save ? ', saved as a template' : '') : nw.tpl ? ' with your template' : '') + (nw.music && nw.music !== 'auto' ? ', music: ' + edMusicLabel(nw.music) : '') + '?\nKeep this page open while they upload. The 3 versions come in about 5 to 10 minutes.\nAbout $0.25–0.45, plus $0.08 if a song is made.', function(){
+  if (nw.linkBusy) return stToast('Wait until the video from the link has arrived.', true);
+  stAsk('Edit ' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' (' + edMB(tot) + ')' + (nw.ref || nw.link ? ' like your reference' + (nw.save ? ', saved as a template' : '') : nw.tpl ? ' with your template' : '') + (nw.music && nw.music !== 'auto' ? ', music: ' + edMusicLabel(nw.music) : '') + '?\nKeep this page open while they upload. The 3 versions come in about 5 to 10 minutes.\nAbout $0.25–0.45, plus $0.08 if a song is made.', function(){
     var clipsN = nw.files.length, ref = nw.ref, files = nw.files.slice().concat(ref ? [ref] : []), meta = files.map(function(f){ return { name: f.name, mime: edMime(f), bytes: String(f.size) }; });
     var args = { title: nw.title.trim(), wish: nw.wish.trim(), files: meta.slice(0, clipsN), music: nw.music || 'auto' };
     if (ref) { args.ref = meta[clipsN]; if (nw.save) args.save_as = ((nw.saveName || '').trim() || (nw.title || '').trim() || ref.name.replace(/\.[^.]+$/, '')).slice(0, 60); }
+    else if (nw.link) { args.ref_link = nw.link.id; if (nw.save) args.save_as = ((nw.saveName || '').trim() || (nw.title || '').trim() || nw.link.label || 'Reference').slice(0, 60); }   // 🔗 doc 262
     else if (nw.tpl) args.template_id = String(nw.tpl);
     nw.up = { files: files, pct: [], done: [], stop: false }; ED.busy[slug] = true; edRedraw(slug);
     edPost({ act: 'new_start', slug: slug, args: args }).then(function(r){
@@ -1786,7 +1810,7 @@ function edNewGo(){
         if (i >= files.length) {
           var n = nw.up.done.slice(0, clipsN).filter(function(x){ return x === true; }).length;
           if (!n) return edPost({ act: 'new_cancel', slug: slug, args: { project_id: pid } }).then(function(){ nw.up = null; edAnswer(slug, { ok: false, msg: 'No clip could be uploaded. Check your connection and try again.', data: (ED.d[slug] || {}).d }); });
-          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; } edAnswer(slug, r3); });
+          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.link = null; nw.linkUrl = ''; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; } edAnswer(slug, r3); });
         }
         var k = i++;
         edPut(r.uploads[k].put_url, files[k], meta[k].mime, function(p){ if (p - (nw.up.pct[k] || 0) >= 4 || p === 100) { nw.up.pct[k] = p; edRedraw(slug); } }).then(function(ok){ nw.up.done[k] = ok; nw.up.pct[k] = ok ? 100 : (nw.up.pct[k] || 0); edRedraw(slug); next(); });
@@ -3629,7 +3653,7 @@ function thTwoSends(ph, words){
 function growBox(q){ if (!q) return; q.style.height = 'auto'; q.style.height = Math.min(200, Math.max(52, q.scrollHeight + 4)) + 'px'; }
 document.addEventListener('input', function(e){ if (e.target && e.target.id === 'thq') growBox(e.target); });
 document.addEventListener('input', function(e){ if (e.target && e.target.id === 'edtxt' && typeof ED === 'object') ED.draft = e.target.value; });
-document.addEventListener('input', function(e){ if (!e.target || typeof ED !== 'object') return; if (e.target.id === 'ednewtitle') edNew().title = e.target.value; if (e.target.id === 'ednewwish') edNew().wish = e.target.value; if (e.target.id === 'ednewsavename') edNew().saveName = e.target.value; });
+document.addEventListener('input', function(e){ if (!e.target || typeof ED !== 'object') return; if (e.target.id === 'ednewtitle') edNew().title = e.target.value; if (e.target.id === 'ednewwish') edNew().wish = e.target.value; if (e.target.id === 'ednewsavename') edNew().saveName = e.target.value; if (e.target.id === 'ednewlink') edNew().linkUrl = e.target.value; });
 document.addEventListener('change', function(e){ if (e.target && e.target.id === 'ednewsave' && typeof ED === 'object') { edNew().save = !!e.target.checked; edRedraw(ST.pick); } });
 document.addEventListener('change', function(e){ if (e.target && e.target.id === 'ednewfiles' && e.target.files) { edNewFiles(e.target.files); e.target.value = ''; } });
 document.addEventListener('change', function(e){ if (e.target && e.target.id === 'edlogo' && e.target.files && e.target.files[0]) { edLogoFile(e.target.files[0]); e.target.value = ''; } });
