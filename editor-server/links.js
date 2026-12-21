@@ -129,7 +129,7 @@ async function resolveShare(url) {
 function isShare(url) { try { return platformOf(url) === 'instagram' && /^\/share\//.test(new URL(url).pathname); } catch { return false; } }
 
 // yt-dlp: the normal way
-async function viaYtdlp(url, tag) {
+async function viaYtdlp(url, tag, ms) {
   const r = await run(YTDLP, [
     '--ignore-config', '--no-playlist', '--no-warnings', '--no-progress', '--no-mtime',
     '--use-extractors', 'all,-generic',
@@ -139,13 +139,13 @@ async function viaYtdlp(url, tag) {
     '-o', path.join(DIR, tag + '.%(ext)s'),
     '--no-simulate', '--print', 'after_move:%(filepath)s\t%(extractor_key)s\t%(id)s\t%(format_id)s\t%(acodec)s',
     url,
-  ], 170000);
+  ], ms || 170000);
   const line = r.out.split('\n').filter((x) => x.includes('\t')).pop() || '';
   const [file, site, id, fmt, acodec] = line.split('\t');
   if (file && fs.existsSync(file) && file.startsWith(DIR)) {
     return { ok: true, file, site: site || null, id: id || null, fmt: fmt || null, src_sound: acodec ? !/^(none|NA)$/i.test(acodec) : null, via: 'yt-dlp' };
   }
-  const msg = r.killed ? 'timed out after 170 s' : (lastError(r.err) || (r.out ? 'does not pass filter (too long or live)' : 'no video came back'));
+  const msg = r.killed ? 'timed out after ' + Math.round((ms || 170000) / 1000) + ' s' : (lastError(r.err) || (r.out ? 'does not pass filter (too long or live)' : 'no video came back'));
   return { ok: false, kind: kindOf(msg), error: msg };
 }
 
@@ -153,8 +153,8 @@ async function viaYtdlp(url, tag) {
 // and the file comes straight from TikTok's video servers (or tikwm's copy). Only for TikTok links.
 const TIKWM = process.env.EDITOR_TIKWM || 'https://www.tikwm.com';
 const MEDIA_OK = (u) => { try { const h = new URL(u).hostname.toLowerCase(); return /(^|\.)(tiktokcdn(-[a-z]+)?\.com|tiktokcdn\.com|tiktokv\.com|tikwm\.com|byteoversea\.com|ibytedtos\.com)$/.test(h) || (EXTRA_HOSTS && EXTRA_HOSTS.split(',').includes(h)); } catch { return false; } };
-async function download(u, file, limit) {
-  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 120000);
+async function download(u, file, limit, ms) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms || 120000);
   try {
     const res = await fetch(u, { signal: ac.signal, redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', referer: 'https://www.tikwm.com/' } });
     if (!res.ok || !res.body) return 'HTTP ' + res.status;
@@ -165,7 +165,7 @@ async function download(u, file, limit) {
     return n > 20000 ? '' : 'the file was empty';
   } catch (e) { return ac.signal.aborted ? 'timed out' : String(e && e.message || e).slice(0, 120); } finally { clearTimeout(t); }
 }
-async function viaTikwm(url, tag) {
+async function viaTikwm(url, tag, ms) {
   let j = null;
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 30000);
   try {
@@ -183,7 +183,7 @@ async function viaTikwm(url, tag) {
   let err = 'no video address';
   for (const u of tries) {
     if (!MEDIA_OK(u)) { err = 'the video address left TikTok'; continue; }
-    err = await download(u, file, 300 * 1048576);
+    err = await download(u, file, 300 * 1048576, ms);
     if (!err) return { ok: true, file, site: 'TikTok', id: id || null, fmt: u.includes('hdplay') || u === abs(d.hdplay) ? 'hd' : 'sd', src_sound: null, via: 'tikwm' };
     try { fs.unlinkSync(file); } catch {}
   }
@@ -191,7 +191,13 @@ async function viaTikwm(url, tag) {
 }
 
 // Download one public video into the work folder. keep=false deletes it after the check (the self-test).
-async function fetchOne(url, keep) {
+// the last link that worked on each site: the self-test tries it first (old test videos can get blocked one by one)
+const GOOD = () => readJson(path.join(DIR, 'good.json')) || {};
+function rememberGood(url) { const p = platformOf(url); if (!p || isShare(url)) return; const g = GOOD(); g[p] = url; writeJson(path.join(DIR, 'good.json'), g); }
+
+// Download one public video into the work folder. keep=false deletes it after the check (the self-test).
+// quick=true (a link pasted in 🎬 New edit, the page is waiting): about 80 s at most in all.
+async function fetchOne(url, keep, quick) {
   const t0 = Date.now();
   const tag = 'link-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
   fs.mkdirSync(DIR, { recursive: true });
@@ -203,20 +209,29 @@ async function fetchOne(url, keep) {
     if (!s.ok) return { ok: false, seconds: secs(), kind: 'share', error: s.error };
     real = real_url = s.url;
   }
-  let r = await viaYtdlp(real, tag);
-  if (!r.ok && platformOf(real) === 'tiktok' && r.kind !== 'too_long') {
+  let r = await viaYtdlp(real, tag, quick ? 55000 : 170000);
+  if (!r.ok && platformOf(real) === 'tiktok' && r.kind !== 'too_long' && (!quick || Date.now() - t0 < 60000)) {
     drop();
-    const b = await viaTikwm(real, tag);
+    const b = await viaTikwm(real, tag, quick ? 25000 : 120000);
     r = b.ok ? { ...b, first_error: r.error } : { ok: false, kind: r.kind, error: r.error + ' · backup ' + b.error, backup_kind: b.kind };
   }
   if (!r.ok) { drop(); return { ok: false, seconds: secs(), real_url, ...r }; }
+  if (!/\.mp4$/i.test(r.file)) {   // always hand on an MP4 (the reference is read like an uploaded video)
+    const mp4 = path.join(DIR, tag + '-x.mp4');
+    const m = await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', r.file, '-c', 'copy', '-movflags', '+faststart', mp4], 120000);
+    if (!m.ok) { drop(); return { ok: false, seconds: secs(), real_url, kind: 'other', error: 'the video could not be turned into an MP4' }; }
+    try { fs.unlinkSync(r.file); } catch {}
+    r.file = mp4;
+  }
   const info = await probe(r.file);
   if (!info || !info.width || !(info.length > 0.5)) {
     drop();
     return { ok: false, seconds: secs(), real_url, kind: 'other', error: 'the file that came back is not a playable video' };
   }
+  if (info.length > 301) { drop(); return { ok: false, seconds: secs(), real_url, kind: 'too_long', error: 'longer than 5 minutes' }; }
+  rememberGood(url);
   if (!keep) drop();
-  return { ok: true, seconds: secs(), real_url, site: r.site, id: r.id, via: r.via, fmt: r.fmt, src_sound: r.src_sound, first_error: r.first_error || null, file: keep ? r.file : null, ...info };
+  return { ok: true, seconds: secs(), real_url, bytes: fs.existsSync(r.file) ? fs.statSync(r.file).size : null, site: r.site, id: r.id, via: r.via, fmt: r.fmt, src_sound: r.src_sound, first_error: r.first_error || null, file: keep ? r.file : null, ...info };
 }
 
 let busy = false;
@@ -225,7 +240,7 @@ async function testOne(platform, urls) {
   for (const u of urls) {
     const r = await fetchOne(u, false);
     tries.push({ url: u, ...r });
-    if (r.ok || !['not_found', 'too_long', 'other'].includes(r.kind)) break;   // a refusal (login, robot check, limit) is the answer: no need to try more
+    if (r.ok || !['not_found', 'too_long', 'other', 'ip_blocked'].includes(r.kind)) break;   // a refusal (login, robot check, limit) is the answer; a blocked or gone video: try the next
   }
   const best = tries.find((t) => t.ok) || tries[tries.length - 1];
   return { platform, ...best, tried: tries.length };
@@ -257,7 +272,8 @@ async function test(body) {
     const t = await tools();
     if (!t.yt_dlp) return { code: 200, body: { ok: false, error: 'not_installed', msg: 'The link tool (yt-dlp) is not installed on the server yet.', tools: t } };
     const t0 = Date.now();
-    const jobs = Object.keys(DEFAULTS).map((p) => testOne(p, DEFAULTS[p]));
+    const good = GOOD();
+    const jobs = Object.keys(DEFAULTS).map((p) => testOne(p, [good[p]].concat(DEFAULTS[p]).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 3)));
     if (own) jobs.push(testOne('yours', [own]).then((r) => ({ ...r, of: platformOf(own) })));
     const list = await Promise.all(jobs);
     const results = {};
@@ -298,4 +314,28 @@ function startUpdates() {
   setInterval(() => selfUpdate(false), 3 * 3600 * 1000).unref();
 }
 
-module.exports = { test, tools, lastTest, fetchOne, resolveShare, viaTikwm, isShare, cleanUrl, platformOf, kindOf, startUpdates, selfUpdate, DEFAULTS };
+// POST /links/fetch {url, put_url} → the reference video from a link, put straight into the private storage (doc 262)
+// put_url = a Supabase signed upload link for the raw bucket, made by V2·66. The file is deleted here right after.
+let fetching = 0;
+async function fetchToStorage(body) {
+  const url = cleanUrl(body && body.url), put = String((body && body.put_url) || '');
+  if (!url) return { code: 400, body: { ok: false, kind: 'bad_url', error: 'Only TikTok, Instagram and YouTube links can be used.' } };
+  const signed = /^https:\/\/[a-z0-9.-]+\/storage\/v1\/object\/upload\/sign\/raw\/[A-Za-z0-9_\/.-]+\?token=\S+$/.test(put)
+    || (EXTRA_HOSTS && /^http:\/\/127\.0\.0\.1:\d+\/storage\/v1\/object\/upload\/sign\/raw\/\S+\?token=\S+$/.test(put));   // tests only
+  if (!signed || put.length > 4096) return { code: 400, body: { ok: false, kind: 'other', error: 'put_url must be a signed upload link' } };
+  if (fetching >= 2) return { code: 409, body: { ok: false, kind: 'busy', error: 'Two links are being fetched already. Try again in a minute.' } };
+  fetching++;
+  try {
+    const r = await fetchOne(url, true, true);
+    if (!r.ok) return { code: 200, body: r };
+    const up = await run('curl', ['-fsS', '--retry', '2', '--max-time', '120', '-X', 'PUT', '-H', 'Content-Type: video/mp4', '-H', 'x-upsert: true', '--data-binary', '@' + r.file, put], 130000);
+    try { fs.unlinkSync(r.file); } catch {}
+    if (!up.ok) return { code: 200, body: { ok: false, kind: 'other', error: 'saving into the private storage failed: ' + lastError(up.err).slice(0, 120) } };
+    const out = { ...r }; delete out.file;
+    return { code: 200, body: out };
+  } finally {
+    fetching--;
+  }
+}
+
+module.exports = { fetchToStorage, rememberGood, test, tools, lastTest, fetchOne, resolveShare, viaTikwm, isShare, cleanUrl, platformOf, kindOf, startUpdates, selfUpdate, DEFAULTS };

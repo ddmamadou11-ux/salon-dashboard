@@ -232,6 +232,12 @@ const server = http.createServer(async (req, res) => {
       const r = await links.test(body);
       return send(res, r.code, r.body);
     }
+    if (req.method === 'POST' && url.pathname === '/links/fetch') {   // 🔗 a reference video from a link, into the private storage (doc 262)
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await links.fetchToStorage(body);
+      return send(res, r.code, r.body);
+    }
     if (req.method === 'POST' && url.pathname === '/voice/prepare') {   // 🎤 the owner's recording → a clean MP3 for ElevenLabs (doc 253)
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
