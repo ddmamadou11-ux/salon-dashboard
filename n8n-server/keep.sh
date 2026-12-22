@@ -4,6 +4,7 @@
 # As soon as the account exists, the door is removed and the address is a normal n8n address.
 set -uo pipefail
 STATE=${N8N_STATE:-/var/lib/n8n-setup}
+bash "$(dirname "$0")/move-in.sh" || true      # only during the move from n8n Cloud (doc 266)
 CADDY=${N8N_CADDY:-/etc/caddy}
 HOST=$(cat "$STATE/host" 2>/dev/null) || exit 0
 HASH=$(cat "$STATE/door.hash" 2>/dev/null) || exit 0
