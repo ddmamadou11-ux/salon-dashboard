@@ -1,0 +1,7 @@
+[Unit]
+Description=Nightly n8n backup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/n8n/backup.sh
