@@ -45,6 +45,7 @@ if [ ! -s "$ENVF" ]; then
   docker volume inspect n8n_db_data >/dev/null 2>&1 && fail "the database exists but its password file is gone: restore /etc/n8n/env from a backup"
   umask 077
   { echo "SITE_HOST="
+    echo "HOOKS_HOST="
     echo "ENCRYPTION_KEY=$(openssl rand -hex 32)"
     echo "DB_PASSWORD=$(openssl rand -hex 24)"
     echo "RUNNERS_TOKEN=$(openssl rand -hex 24)"
@@ -53,11 +54,14 @@ if [ ! -s "$ENVF" ]; then
 fi
 sed -i "s/^N8N_VERSION=.*/N8N_VERSION=$N8N_VERSION/" "$ENVF"
 chmod 600 "$ENVF"
-# The address: our own name from the file "address"; the sslip.io one (made from the server's number) always works too.
-SPARE=n8n.$HOST_LINE
-SITE_HOST=$(tr -d ' \r\n' < "$SRC/address" 2>/dev/null)
-echo "$SITE_HOST" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || SITE_HOST=$SPARE
-sed -i "s/^SITE_HOST=.*/SITE_HOST=$SITE_HOST/" "$ENVF"
+# Two addresses (doc 265). The n8n screen: made from the server's number, only for us.
+# The hooks address: our own domain, from the file "hooks-address". It is the one given to Square, Zernio, Supabase and
+# the dashboard, and it has no login page on it (Chrome flagged the first name we used, which had one behind it).
+SITE_HOST=n8n.$HOST_LINE
+HOOKS_HOST=$(tr -d ' \r\n' < "$SRC/hooks-address" 2>/dev/null)
+echo "$HOOKS_HOST" | grep -qE '^[a-z0-9-]+(\.[a-z0-9-]+)+$' || HOOKS_HOST=$SITE_HOST
+grep -q '^HOOKS_HOST=' "$ENVF" || echo "HOOKS_HOST=" >> "$ENVF"
+sed -i "s/^SITE_HOST=.*/SITE_HOST=$SITE_HOST/; s/^HOOKS_HOST=.*/HOOKS_HOST=$HOOKS_HOST/" "$ENVF"
 
 # ------------------------------------------------------------ 3. files
 step "files"
@@ -92,7 +96,8 @@ for _ in $(seq 100); do curl -fs -m 5 http://127.0.0.1:5678/healthz/readiness >/
 # ------------------------------------------------------------ 6. web address
 step "web address"
 printf '%s\n' "$DOOR_HASH" > "$STATE/door.hash"
-if [ "$SITE_HOST" = "$SPARE" ]; then echo "$SPARE"; else echo "$SITE_HOST, $SPARE"; fi > "$STATE/host"
+printf '%s\n' "$SITE_HOST" > "$STATE/host"
+if [ "$HOOKS_HOST" = "$SITE_HOST" ]; then rm -f "$STATE/hooks"; else printf '%s\n' "$HOOKS_HOST" > "$STATE/hooks"; fi
 bash "$SRC/keep.sh" || fail "web address failed"
 
 # ------------------------------------------------------------ 7. nightly backup

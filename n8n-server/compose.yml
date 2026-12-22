@@ -40,7 +40,7 @@ services:
       N8N_PROTOCOL: https
       N8N_PROXY_HOPS: "1"
       N8N_LISTEN_ADDRESS: 0.0.0.0
-      N8N_WEBHOOK_URL: https://${SITE_HOST}/
+      N8N_WEBHOOK_URL: https://${HOOKS_HOST:?missing}/     # the address other services use
       N8N_EDITOR_BASE_URL: https://${SITE_HOST}/
       # same clock as n8n Cloud (read there on 22 Dec 2026)
       GENERIC_TIMEZONE: America/Los_Angeles

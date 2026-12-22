@@ -7,6 +7,7 @@ STATE=${N8N_STATE:-/var/lib/n8n-setup}
 CADDY=${N8N_CADDY:-/etc/caddy}
 HOST=$(cat "$STATE/host" 2>/dev/null) || exit 0
 HASH=$(cat "$STATE/door.hash" 2>/dev/null) || exit 0
+HOOKS=$(cat "$STATE/hooks" 2>/dev/null)
 SITE=$CADDY/sites/n8n.caddy
 mkdir -p "$CADDY/sites"
 
@@ -17,15 +18,21 @@ case "$NEW" in
   *) [ -f "$SITE" ] && ! grep -q 'one-time door' "$SITE" && DOOR= || DOOR=1 ;;   # n8n is busy: keep what is there
 esac
 
+# n8n closes a quiet connection after 5 seconds. If Caddy sends a message on it at that moment, the message is lost (502).
+# So Caddy opens a new one each time ("keepalive off"); on the same machine that costs nothing.
+K='transport http {\n\t\t\tkeepalive off\n\t\t}'
 write() {  # write <name of the caddy directive>
   echo "$HOST {"
   if [ -n "$DOOR" ]; then
     printf '\t# one-time door until the owner account exists\n\t%s {\n\t\tsetup %s\n\t}\n' "$1" "$HASH"
-    printf '\treverse_proxy 127.0.0.1:5678 {\n\t\theader_up -Authorization\n\t}\n'
+    printf '\treverse_proxy 127.0.0.1:5678 {\n\t\theader_up -Authorization\n\t\t'"$K"'\n\t}\n'
   else
-    printf '\treverse_proxy 127.0.0.1:5678\n'
+    printf '\theader X-Robots-Tag "noindex, nofollow"\n\treverse_proxy 127.0.0.1:5678 {\n\t\t'"$K"'\n\t}\n'
   fi
   echo "}"
+  # the hooks address: only what other services call. Everything else, the login page too, is "not found".
+  [ -n "$HOOKS" ] && printf '\n%s {\n\t@hooks path /webhook/* /webhook-test/* /webhook-waiting/* /form/* /form-waiting/*\n\thandle @hooks {\n\t\treverse_proxy 127.0.0.1:5678 {\n\t\t'"$K"'\n\t\t}\n\t}\n\thandle {\n\t\trespond "Not found" 404\n\t}\n}\n' "$HOOKS"
+  return 0
 }
 CHANGED=
 if ! grep -q '^import .*sites/\*\.caddy' "$CADDY/Caddyfile" 2>/dev/null; then
