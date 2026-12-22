@@ -13,6 +13,8 @@ WorkingDirectory=/opt/editor/work
 ExecStart=/usr/local/bin/node /opt/editor/repo/editor-server/server.js
 Restart=always
 RestartSec=3
+# n8n answers people: it goes first when a video render fills the CPUs (doc 265)
+CPUWeight=30
 
 [Install]
 WantedBy=multi-user.target

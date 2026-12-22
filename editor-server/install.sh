@@ -69,8 +69,12 @@ if ! command -v caddy >/dev/null; then
   || fail "caddy install failed"
 fi
 mkdir -p /etc/caddy
-printf '%s {\n\treverse_proxy 127.0.0.1:8080\n}\n' "$HOST" > /etc/caddy/Caddyfile
-systemctl enable caddy >/dev/null 2>&1; systemctl restart caddy || fail "caddy did not start"
+mkdir -p /etc/caddy/sites                                    # n8n-server/keep.sh puts the n8n address there (doc 265)
+printf '%s {\n\treverse_proxy 127.0.0.1:8080\n}\n\nimport /etc/caddy/sites/*.caddy\n' "$HOST" > "$STATE/Caddyfile.new"
+systemctl enable caddy >/dev/null 2>&1
+if cmp -s "$STATE/Caddyfile.new" /etc/caddy/Caddyfile && systemctl is-active -q caddy; then :
+else cp "$STATE/Caddyfile.new" /etc/caddy/Caddyfile; systemctl reload-or-restart caddy || fail "caddy did not start"; fi
+rm -f "$STATE/Caddyfile.new"
 install -m 644 "$APP/editor-server.service" /etc/systemd/system/editor-server.service
 install -m 644 "$APP/editor-update.service" /etc/systemd/system/editor-update.service
 install -m 644 "$APP/editor-update.timer"   /etc/systemd/system/editor-update.timer

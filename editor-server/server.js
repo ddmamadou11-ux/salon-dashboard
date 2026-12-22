@@ -193,7 +193,10 @@ function send(res, code, obj) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (url.pathname === '/ping') return send(res, 200, { ok: true, key_set: KEY_OK });
+    if (url.pathname === '/ping') {   // n8n: only how far its setup is, nothing secret (doc 265)
+      const n = readJson(path.join(process.env.N8N_STATE || '/var/lib/n8n-setup', 'status.json'));
+      return send(res, 200, { ok: true, key_set: KEY_OK, n8n: n ? { state: n.state, label: n.label, version: n.version, at: n.at } : null });
+    }
     if (!sameKey(req.headers['x-editor-key'])) return send(res, 401, { ok: false, error: KEY_OK ? 'wrong key' : 'server password not set' });
     if (req.method === 'GET' && url.pathname === '/health') return send(res, 200, await health(url.searchParams.get('test') === '1'));
     if (req.method === 'POST' && url.pathname === '/render') {
