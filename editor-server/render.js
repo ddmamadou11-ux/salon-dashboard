@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const LIB = require('./library.js');   // R5 (doc 274): every transition, look, light and shot effect
 
 const WORK = process.env.EDITOR_WORK || '/opt/editor/work';
 const FONT = process.env.EDITOR_FONT || '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
@@ -17,6 +18,7 @@ const jobs = new Map();
 const queue = [];
 let busy = false;
 
+const PYBIN = () => path.join(process.env.EDITOR_VENV || '/opt/editor/venv', 'bin/python');
 const jobDir = (id) => path.join(WORK, 'jobs', id);
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -44,6 +46,7 @@ function view(j) {
     length: j.length ?? null,
     seconds: j.seconds ?? null,
     bytes: j.bytes ?? null,
+    lit: j.lit ?? null,
     video_url: j.state === 'done' ? (j.publicUrl || null) : null,
     created: j.created,
     finished: j.finished || null,
@@ -96,6 +99,7 @@ function validate(b) {
     if (!c.fx || typeof c.fx !== 'object' || Array.isArray(c.fx)) errs.push('fx must be an object');
     else {
       if (c.fx.strobe !== undefined && (!Array.isArray(c.fx.strobe) || c.fx.strobe.length > 32)) errs.push('fx.strobe: a list of at most 32 seconds');
+      if (c.fx.match !== undefined && (!c.fx.match || !Array.isArray(c.fx.match.L) || c.fx.match.L.length !== 7 || !Array.isArray(c.fx.match.tint) || c.fx.match.tint.length !== 3 || !(Number(c.fx.match.chroma) >= 0))) errs.push('fx.match: the colours of the reference {L, chroma, tint}');
       if (c.fx.glow !== undefined && (!Array.isArray(c.fx.glow) || c.fx.glow.length > 8)) errs.push('fx.glow: a list of at most 8 moments');
     }
   }
@@ -248,8 +252,39 @@ function zoomCrop(W, H, Z, fx = 0.5, fy = 0.5) {
   return `scale=w='${zw}':h='${zh}':eval=frame:flags=bicubic,crop=${W}:${H}:x='(${zw}-${W})*${round(fx, 3)}':y='(${zh}-${H})*${round(fy, 3)}'`;
 }
 // zoom on one piece (S4d): punch = a quick zoom-in that holds; push = a slow push-in over the whole piece
+// R4 (doc 272): a close-up made from a wider shot, cut from the full-size clip. The part (face, hands, shoes…) decides how far it goes in, and the frame follows it while it moves
+const cropMax = (sw, sh) => Math.max(1.35, Math.min(3.4, 2.2 * Math.min(sw / 1080, sh / 1920)));   // a 1080p clip goes to 2.2×, a 4K one to 3.4×
+function cropPlan(z, info, W, H, path_) {
+  const sw = Number(info && info.width) || W, sh = Number(info && info.height) || H, f0 = Math.max(W / sw, H / sh), most = cropMax(sw, sh);
+  const box = isBox(z.focus) ? z.focus : null, bw = box ? ((box[3] - box[1]) / 1000) * sw * f0 / W : 0, bh = box ? ((box[2] - box[0]) / 1000) * sh * f0 / H : 0;
+  let want = Number(z.amount) || 1.5;
+  if (box && z.part === 'face') want = 0.34 / Math.max(0.02, bh);   // the face fills about a third of the height, like a filmed close-up
+  else if (box && z.part === 'detail') want = Math.max(1.8, Math.min(0.8 / Math.max(0.02, bw), 0.4 / Math.max(0.02, bh)));
+  else if (!box && z.part === 'detail') want = 1.35;   // the part was not found: stay careful
+  const Z = Math.max(1.15, Math.min(most, want)), zw = Math.round((W * Z) / 2) * 2, zh = Math.round((H * Z) / 2) * 2;
+  const ox = (sw * f0 - W) / 2, oy = (sh * f0 - H) / 2, high = z.part === 'detail' ? 0.5 : z.part === 'body' ? 0.3 : 0.42;   // where the part sits in the frame
+  const X = (cx) => `(((${cx})*${round(sw * f0, 2)}-${round(ox, 2)})*${round(Z, 4)}-${W / 2})`, Y = (cy) => `(((${cy})*${round(sh * f0, 2)}-${round(oy, 2)})*${round(Z, 4)}-${round(H * high, 1)})`;
+  let cx = box ? String((box[1] + box[3]) / 2000) : '0.5', cy = box ? String((box[0] + box[2]) / 2000) : z.part === 'detail' ? '0.5' : '0.3';
+  if (path_ && path_.ok) { const T = `clip(t,${path_.from},${path_.to})`, q = (v) => `${v[0]}+(${v[1]})*${T}+(${v[2]})*${T}*${T}`; cx = q(path_.x); cy = q(path_.y); }
+  return { Z, limited: want > most * 1.25, filter: `scale=${zw}:${zh}:force_original_aspect_ratio=increase:flags=lanczos,crop=${zw}:${zh},crop=${W}:${H}:x='clip(${X(cx)},0,${zw - W})':y='clip(${Y(cy)},0,${zh - H})'` + (Z * f0 > 1.05 ? ',unsharp=5:5:0.4' : '') };
+}
+// R4 (doc 273): open the shadows on the person, the way an editor relights a dark shot. Bright sky, white clothes and black stay; the light fades away from her
+function relight(o, W, H, at) {
+  const a = Math.round(o.mask[0] * 255), b = Math.round(o.mask[1] * 255);
+  const spot = at ? `*(0.25+0.75*exp(-pow((X/W-(${at.x}))/${round(Math.max(0.16, Math.min(0.45, 1.9 * at.h)), 3)},2)-pow(max(0,abs(Y/H-(${at.y})-${round(1.2 * at.h, 3)})-${round(1.2 * at.h, 3)})/${round(Math.max(0.2, Math.min(0.6, 2.6 * at.h)), 3)},2)))` : '';
+  return `format=gbrp,split=3[la][lb][lc];[lb]lut3d=file=${o.cube}:interp=tetrahedral[ld];[lc]format=gray,scale=${Math.round(W / 16) * 2}:${Math.round(H / 16) * 2},guided=radius=5:eps=0.02:guidance=off,` +
+    `geq=lum='255*clip((${b}-p(X,Y))/${b - a},0,1)${spot}',gblur=sigma=1.6,scale=${W}:${H}:flags=bicubic,format=gbrp[lm];[la][ld][lm]maskedmerge,format=yuv420p`;
+}
 function zoomFilter(z, W, H, d, aim) {
-  if (!z || !['punch', 'push'].includes(z.kind)) return null;
+  if (!z || !['punch', 'push', 'pull', 'pan_left', 'pan_right', 'pan_up', 'pan_down', 'pulse', 'sway'].includes(z.kind)) return null;
+  const D1 = round(Math.max(0.5, d), 3), pr = `min(1,t/${D1})`;
+  if (z.kind === 'pull') return zoomCrop(W, H, `(1+${round(Math.max(0.05, Math.min(0.35, (Number(z.amount) || 1.14) - 1)), 3)}*(1-${pr}))`, aim ? aim.fx : 0.5, aim ? aim.fy : 0.5);   // R5: camera moves
+  if (z.kind === 'pulse') { const g = Math.max(0.25, Math.min(2, Number(z.every) || 0.5)); return zoomCrop(W, H, `(1+0.07*exp(-mod(t,${round(g, 3)})*7))`, aim ? aim.fx : 0.5, aim ? aim.fy : 0.5); }
+  if (z.kind !== 'punch' && z.kind !== 'push') {   // a little closer, then the frame travels
+    const A2 = 1.16, sw = Math.round((W * A2) / 2) * 2, sh = Math.round((H * A2) / 2) * 2, ex = `(${pr}*${pr}*(3-2*${pr}))`;
+    const x = z.kind === 'pan_right' ? ex : z.kind === 'pan_left' ? `(1-${ex})` : z.kind === 'sway' ? '(0.5+0.35*sin(t*1.7))' : '0.5', y = z.kind === 'pan_down' ? ex : z.kind === 'pan_up' ? `(1-${ex})` : z.kind === 'sway' ? '(0.5+0.25*sin(t*1.1+1))' : '0.5';
+    return `scale=${sw}:${sh}:flags=lanczos,crop=${W}:${H}:x='${sw - W}*${x}':y='${sh - H}*${y}'`;
+  }
   const A = Math.max(1.02, Math.min(1.3, Number(z.amount) || (z.kind === 'punch' ? 1.12 : 1.06)));
   const at = Math.max(0, Math.min(d, Number(z.at) || 0)), dur = Math.max(0.08, Math.min(2, Number(z.duration) || 0.22));
   const Z = z.kind === 'punch' ? `(1+${round(A - 1, 3)}*min(1,max(0,(t-${round(at, 3)})/${round(dur, 3)})))` : `(1+${round(A - 1, 3)}*min(1,t/${round(Math.max(0.5, d), 3)}))`;
@@ -358,7 +393,8 @@ const hdrFilter = (trc) =>
 
 // T4 (doc 246): every transition and its usual length. circle, dissolve and slide use the last frame of the piece before (a second pass)
 const TDEF = { whip: 0.14, zoom_in: 0.28, blink: 0.12, zoom_blur: 0.3, circle: 0.45, slide: 0.22, spin: 0.35, glitch: 0.25, light_leak: 0.4, dissolve: 0.4, fade: 0.4, wipe: 0.4, dip_to_black: 0.4 };
-const TPREV = new Set(['circle', 'dissolve', 'slide']);
+for (const set of [LIB.X, LIB.MASKS, LIB.WARPS, LIB.IN]) for (const [k, v] of Object.entries(set)) TDEF[k] = v[0];
+const TPREV = new Set(['circle', 'dissolve', 'slide', ...Object.keys(LIB.X), ...Object.keys(LIB.MASKS), ...Object.keys(LIB.WARPS)]);
 function transitionOf(s, d) {
   const t = s && s.transitionIn;
   if (!t || !t.kind || t.kind === 'cut') return null;
@@ -376,7 +412,8 @@ function transitionFx(tin, tnext, d, W, H, zf) {
   const zoom = (Z) => zoomCrop(W, H, Z) + ',setsar=1';
   if (tin) {
     const td = tin.d, E = `max(0,1-t/${td})`, on = `enable='lt(t,${td})'`;
-    if (tin.kind === 'zoom_in' && !zf) f.push(zoomInFilter(W, H, td), 'setsar=1');
+    if (LIB.IN[tin.kind]) f.push(...LIB.IN[tin.kind][1](E, on, td));
+    else if (tin.kind === 'zoom_in' && !zf) f.push(zoomInFilter(W, H, td), 'setsar=1');
     else if (tin.kind === 'whip') f.push(`avgblur=sizeX=70:sizeY=1:${on}`);
     else if (['fade', 'dip_to_black', 'blink'].includes(tin.kind)) f.push(`fade=t=in:st=0:d=${td}`);
     else if (tin.kind === 'wipe') f.push(`fade=t=in:st=0:d=${td}:color=white`);
@@ -387,7 +424,8 @@ function transitionFx(tin, tnext, d, W, H, zf) {
   }
   if (tnext) {
     const w = round(Math.min(tnext.d, d / 2), 3), a = round(d - w, 3), E = `max(0,(t-${a})/${w})`, on = `enable='gt(t,${a})'`;
-    if (tnext.kind === 'whip') f.push(`avgblur=sizeX=70:sizeY=1:${on}`);
+    if (LIB.IN[tnext.kind]) f.push(...LIB.IN[tnext.kind][2](E, on, w));
+    else if (tnext.kind === 'whip') f.push(`avgblur=sizeX=70:sizeY=1:${on}`);
     else if (tnext.kind === 'dip_to_black') f.push(`fade=t=out:st=${a}:d=${w}`);
     else if (tnext.kind === 'blink') { const b = round(Math.min(w, 0.08), 3); f.push(`fade=t=out:st=${round(d - b, 3)}:d=${b}`); }
     else if (tnext.kind === 'zoom_blur') f.push(zoom(`(1+0.5*pow(${E},2))`), `gblur=sigma=10:enable='gt(t,${round(d - w * 0.6, 3)})'`, `gblur=sigma=22:enable='gt(t,${round(d - w * 0.3, 3)})'`, glowEq(E));
@@ -397,19 +435,34 @@ function transitionFx(tin, tnext, d, W, H, zf) {
   }
   return f;
 }
+// R5: takes the shake out of one piece of a clip (vid.stab: measure, then correct with a small automatic zoom so no edge shows; FFmpeg's own deshake if it is missing)
+async function steady(file, info, st, need, dir, k) {
+  const out = path.join(dir, `steady${k}.mp4`), trf = path.join(dir, `steady${k}.trf`), pre = info.trc && HDR_TRC.has(info.trc) ? hdrFilter(info.trc) + ',' : '';
+  const cut = ['-ss', String(st), '-t', String(round(need + 0.3, 3)), '-i', file], enc = ['-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', out];
+  const base = ['-y', '-hide_banner', '-loglevel', 'error'];
+  try {
+    await run('ffmpeg', [...base, ...cut, '-map', '0:v:0', '-vf', `vidstabdetect=shakiness=7:accuracy=12:result=${trf}`, '-f', 'null', '-'], 300000);
+    await run('ffmpeg', [...base, ...cut, '-vf', `vidstabtransform=input=${trf}:smoothing=18:optzoom=1:interpol=bicubic,${pre}format=yuv420p`, ...enc], 300000);
+  } catch { await run('ffmpeg', [...base, ...cut, '-vf', `deshake=edge=mirror,crop=iw*0.94:ih*0.94,${pre}format=yuv420p`, ...enc], 300000); }
+  return { file: out, info: await probe(out) };
+}
 // circle reveal, dissolve and slide: the last frame of the piece before is laid over the start of this piece
 async function prevPass(out, prev, tin, W, H, dir, k) {
   const png = path.join(dir, `last${k}.png`), td = tin.d;
   if (prev) await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-sseof', '-0.1', '-i', prev, '-frames:v', '1', '-update', '1', png], 60000);
   else await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=black:s=${W}x${H}`, '-frames:v', '1', png], 60000);
   const R = round(Math.hypot(W / 2, H / 2) * 1.02, 1);
-  let fc;
-  if (tin.kind === 'dissolve') fc = `[1:v]format=rgba,fade=t=out:st=0:d=${td}:alpha=1[o];[0:v][o]overlay=eof_action=pass,format=yuv420p[v]`;
+  let fc, one = false;
+  const g = LIB.graph(tin.kind, round(Math.max(2, Math.round(td * 30)) / 30, 4), W, H);
+  if (g) {   // R5: a library transition on the first moments of the piece, the rest joined back untouched
+    const n = Math.max(2, Math.round(td * 30)); one = !!g.one;
+    fc = `[0:v]split=2[n1][n2];[n1]trim=end_frame=${n},setpts=PTS-STARTPTS[nh];[1:v]trim=end_frame=${n},setpts=PTS-STARTPTS[ol];${g.fc.replace('[o]', '[ol]').replace('[n]', '[nh]')},trim=end_frame=${n},setpts=PTS-STARTPTS,format=yuv420p[s1];[n2]trim=start_frame=${n},setpts=PTS-STARTPTS,format=yuv420p,setsar=1[s2];[s1][s2]concat=n=2:v=1:a=0,format=yuv420p[v]`;
+  } else if (tin.kind === 'dissolve') fc = `[1:v]format=rgba,fade=t=out:st=0:d=${td}:alpha=1[o];[0:v][o]overlay=eof_action=pass,format=yuv420p[v]`;
   else if (tin.kind === 'circle') fc = `[1:v]format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(hypot(X-W/2,Y-H/2),${R}*pow(min(1,T/${td}),1.4)),0,255)'[o];[0:v][o]overlay=eof_action=pass,format=yuv420p[v]`;
   else fc = `[1:v]format=yuv420p,setsar=1[a];[0:v]split[n1][n2];[n1]trim=duration=${td},setpts=PTS-STARTPTS[nh];[a][nh]hstack=inputs=2,crop=${W}:${H}:x='${W}*(1-pow(1-min(1,t/${td}),3))':y=0,avgblur=sizeX=40:sizeY=1,setsar=1[s1];` +
     `[n2]trim=start=${td},setpts=PTS-STARTPTS[s2];[s1][s2]concat=n=2:v=1:a=0,format=yuv420p[v]`;
   const tmp = out.replace(/\.mp4$/, '_t.mp4');
-  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', out, '-loop', '1', '-framerate', '30', '-t', String(td), '-i', png, '-filter_complex', fc,
+  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', out, ...(one ? ['-filter_complex_threads', '1'] : []), '-loop', '1', '-framerate', '30', '-t', String(td + 0.1), '-i', png, '-filter_complex', fc,
     '-map', '[v]', '-map', '0:a', '-c:a', 'copy', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '30', '-video_track_timescale', '30000', tmp], 300000);
   fs.renameSync(tmp, out);
 }
@@ -420,7 +473,7 @@ const LOOKS = {
   punchy: 'eq=contrast=1.14:saturation=1.28:brightness=0.01,unsharp=5:5:0.6',
   film: "curves=all='0/0.05 0.5/0.5 1/0.94',colorbalance=rs=0.03:bs=-0.02:rh=0.02:bh=-0.03,eq=saturation=0.9",
   bw: 'hue=s=0,eq=contrast=1.18',
-  golden: 'colorbalance=rs=0.1:gs=0.04:bs=-0.1:rm=0.06:bm=-0.06,eq=saturation=1.18:brightness=0.02' };
+  golden: 'colorbalance=rs=0.1:gs=0.04:bs=-0.1:rm=0.06:bm=-0.06,eq=saturation=1.18:brightness=0.02', ...LIB.LOOKS };
 // ---------------------------------------------------------------- T4 part 2 (doc 247): caption looks, text animations, pointers (libass)
 // libass sizes a font by its full line height, drawtext by its em: these factors make the same size look the same (measured)
 const ASSF = { anton: ['Anton', 1.735], sans: ['Montserrat SemiBold', 1.533], serif: ['Playfair Display SemiBold', 1.429], '': ['DejaVu Sans', 1.164] };
@@ -529,7 +582,7 @@ function boxRect(box, sw, sh, W, H, layout) {
 function gradeFx(fx, total, W, H, warnings) {
   if (!fx) return [];
   const f = [];
-  if (fx.look) { if (LOOKS[fx.look]) f.push(LOOKS[fx.look]); else warnings.push(`look "${String(fx.look).slice(0, 12)}" not known; left out`); }
+  if (fx.look) { if (LOOKS[fx.look]) f.push(typeof LOOKS[fx.look] === 'function' ? LOOKS[fx.look](W, H) : LOOKS[fx.look]); else warnings.push(`look "${String(fx.look).slice(0, 12)}" not known; left out`); }
   const beats = (Array.isArray(fx.strobe) ? fx.strobe : []).map(Number).filter((x) => x >= 0 && x < total).sort((a, b) => a - b).slice(0, 32);
   if (beats.length) { const S = beats.map((b) => `gte(t,${round(b, 3)})*exp(-(t-${round(b, 3)})/0.07)`).join('+'); f.push(`eq=brightness='0.2*(${S})':contrast='1+0.15*(${S})':eval=frame`); }
   const glows = (Array.isArray(fx.glow) ? fx.glow : []).map((g) => ({ a: Number(g && g.at), d: Math.max(0.2, Math.min(3, Number(g && g.duration) || 0.6)) })).filter((g) => g.a >= 0 && g.a < total).slice(0, 8);
@@ -576,12 +629,24 @@ async function processJob(j) {
     setStep(j, 'downloading', 2 + Math.round((18 * files.size) / new Set(want).size));
   }
 
+  // 1b. R4 (doc 273): the light of every shot, measured before cutting
+  let lights = null;
+  if (c.light === true) {
+    const at = [], spec = { dir, scenes: [] };
+    scenes.forEach((s, k) => { const f = files.get(s.source); if (s.type === 'image' || s.split || !f.info.duration) return; const sp0 = Math.max(0.25, Math.min(4, Number(s.speed) || 1));
+      at.push(k); spec.scenes.push({ file: f.file, start: Number(s.startFromSeconds) || 0, dur: round(s.duration * sp0, 3), pre: f.info.trc && HDR_TRC.has(f.info.trc) ? hdrFilter(f.info.trc) : null, box: s.light && isBox(s.light.box) ? s.light.box : null, at: Number(s.light && s.light.box_at) || 0, who: String((s.light && s.light.who) || '') }); });
+    if (at.length) { const sf = path.join(dir, 'light.json'); fs.writeFileSync(sf, JSON.stringify(spec));
+      try { const r = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'clips.py'), '--light', sf], 600000)).trim().split('\n').pop()); if (r.ok) { lights = {}; r.scenes.forEach((o, i) => { if (o.cube && fs.existsSync(o.cube)) lights[at[i]] = o; }); } }
+      catch (e) { j.warnings.push('light not checked: ' + String(e.message).slice(0, 80)); } }
+    j.lit = lights ? Object.keys(lights).length : 0;
+  }
+
   // 2. one clean piece per scene (same size, frame rate and sound format)
   const pieces = [], pointers = [];
   let sceneAt = 0;
   for (let k = 0; k < scenes.length; k++) {
     const s = scenes[k];
-    const { file, info } = files.get(s.source);
+    let { file, info } = files.get(s.source);
     const d = round(s.duration, 3);
     const tin = transitionOf(s, d);
     const tnext = transitionOf(scenes[k + 1], scenes[k + 1] ? scenes[k + 1].duration : 1);
@@ -600,6 +665,10 @@ async function processJob(j) {
     if (fx.reverse && !rev) j.warnings.push(`scene ${k + 1}: rewind left out (pictures, split screens and pieces over 4 s of footage)`);
     const fz = Math.max(0, Math.min(2, Number(s.freeze) || 0, d - 0.3));
     const split = s.split && s.split.source && files.get(s.split.source) && s.type !== 'image' ? s.split : null;
+    if (fx.steady && s.type !== 'image' && !split && info.duration) {   // R5: a shaky hand-held shot is made steady first; everything after works on the steady copy
+      const r = await steady(file, info, Math.max(0, Number(s.startFromSeconds) || 0), ramp ? ramp.L : (d - fz) * sp, dir, k).catch((e) => { j.warnings.push(`scene ${k + 1}: shake not removed (${String(e.message).slice(0, 80)})`); return null; });
+      if (r) { file = r.file; info = r.info; s.startFromSeconds = 0; }
+    }
     const vf = [];
     const args = ['-y', '-hide_banner', '-loglevel', 'error'];
     let audioFromClip = false;
@@ -622,8 +691,30 @@ async function processJob(j) {
       if (info.trc && HDR_TRC.has(info.trc)) vf.push(hdrFilter(info.trc));
     }
     if (split) vf.length = 0;   // the split's own fit is drawn below (each half)
-    else vf.push(fitFilter(s.layout, W, H), 'setsar=1');
-    const fitAt = split ? 0 : vf.length - 2;   // what comes before the fit (HDR) is shared with the pop-up
+    else {
+      let cz = null, lt = null;
+      const L0 = lights && lights[k];
+      if (s.zoom && s.zoom.kind === 'crop' && info.width && info.duration && s.type !== 'image') {
+        let follow = null;
+        if (isBox(s.zoom.focus)) { try { follow = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'clips.py'), file, '--track', JSON.stringify({ start: Number(s.startFromSeconds) || 0, dur: (d - fz) * sp, box: s.zoom.focus, at: Number(s.zoom.box_at) || 0 })], 120000)).trim().split('\n').pop()); } catch { follow = null; } }
+        cz = cropPlan(s.zoom, info, W, H, follow);
+        if (cz.limited) j.warnings.push(`scene ${k + 1}: close-up kept at ${round(cz.Z, 2)}× (more would be blurry)`);
+      }
+      vf.push(cz ? cz.filter : fitFilter(s.layout, W, H), 'setsar=1');
+      if (L0) {
+        const bx = s.light && isBox(s.light.box) ? s.light.box : null;
+        if (cz && s.zoom.part === 'face') lt = { x: '0.5', y: '0.4', h: 0.3 };
+        else if (cz && s.zoom.part === 'body') lt = { x: '0.5', y: '0.3', h: 0.18 };
+        else if (!cz && bx && s.layout !== 'blur_fill' && s.layout !== 'fit') {   // the light follows her while she walks
+          const sw = Number(info.width), sh = Number(info.height), f0 = Math.max(W / sw, H / sh), ox = (sw * f0 - W) / 2, oy = (sh * f0 - H) / 2;
+          let fl = null; try { fl = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'clips.py'), file, '--track', JSON.stringify({ start: Number(s.startFromSeconds) || 0, dur: (d - fz) * sp, box: bx, at: Number(s.light.box_at) || 0 })], 120000)).trim().split('\n').pop()); } catch { fl = null; }
+          const T = fl && fl.ok ? `clip(T,${fl.from},${fl.to})` : '0', q = (v, c0) => fl && fl.ok ? `(${v[0]}+(${v[1]})*${T}+(${v[2]})*${T}*${T})` : String(c0);
+          lt = { x: `(${q(fl && fl.x, (bx[1] + bx[3]) / 2000)}*${round(sw * f0, 2)}-${round(ox, 2)})/${W}`, y: `(${q(fl && fl.y, (bx[0] + bx[2]) / 2000)}*${round(sh * f0, 2)}-${round(oy, 2)})/${H}`, h: ((bx[2] - bx[0]) / 1000) * sh * f0 / H };
+        }
+        vf.push(relight(L0, W, H, lt));
+      }
+    }
+    const fitAt = split ? 0 : vf.length - (lights && lights[k] ? 3 : 2);   // what comes before the fit (HDR) is shared with the pop-up
     const timing = [];
     if (rev) timing.push('fps=30', 'format=yuv420p', 'reverse', 'setpts=PTS-STARTPTS');
     if (ramp) timing.push('setpts=PTS-STARTPTS', `setpts='(${ramp.L}/(${round(ramp.b - ramp.a, 4)}))*log((${ramp.a}+(${round(ramp.b - ramp.a, 4)})*T/${ramp.L})/${ramp.a})/TB'`);
@@ -639,15 +730,17 @@ async function processJob(j) {
       else { pop = popupPlan(s.popup, info, d, W, H, s.layout); if (pop.error) { j.warnings.push(`scene ${k + 1}: pop-up left out (${pop.error})`); pop = null; } }
     }
     const aim = s.zoom && isBox(s.zoom.focus) && info.width ? boxIn(s.zoom.focus, Number(info.width), Number(info.height), W, H, s.layout) : null;
-    const zf = zoomFilter(s.zoom, W, H, d, aim);
+    const zf = s.zoom && s.zoom.kind === 'crop' ? null : zoomFilter(s.zoom, W, H, d, aim);
     if (zf) vf.push(zf, 'setsar=1');
-    else if (s.zoom) j.warnings.push(`scene ${k + 1}: zoom "${String(s.zoom.kind || s.zoom).slice(0, 12)}" not known; left out`);
+    else if (s.zoom && s.zoom.kind !== 'crop') j.warnings.push(`scene ${k + 1}: zoom "${String(s.zoom.kind || s.zoom).slice(0, 12)}" not known; left out`);
     // camera shake on a hit (T4): a little zoom so the frame can move, strongest at the start, gone by the end
     if (fx.shake) {
       const A = Math.max(0.01, Math.min(0.06, Number(fx.shake.amount) || 0.03)), sa = round(Math.max(0, Math.min(d - 0.1, Number(fx.shake.at) || 0)), 3), sd = round(Math.max(0.15, Math.min(2, Number(fx.shake.duration) || 0.5)), 3);
       const E = `between(t,${sa},${round(sa + sd, 3)})*(1-(t-${sa})/${sd})`;
       vf.push(`scale=${Math.round((W * (1 + 2 * A)) / 2) * 2}:${Math.round((H * (1 + 2 * A)) / 2) * 2}:flags=bicubic`, `crop=${W}:${H}:x='${Math.round((W * 2 * A) / 2)}*(1+sin(t*53)*${E})':y='${Math.round((H * 2 * A) / 2)}*(1+sin(t*67+1)*${E})'`, 'setsar=1');
     }
+    if (fx.effect) { if (LIB.SHOTFX[fx.effect]) vf.push(LIB.SHOTFX[fx.effect](W, H, d), 'setsar=1', 'format=yuv420p'); else j.warnings.push(`scene ${k + 1}: effect "${String(fx.effect).slice(0, 14)}" not known; left out`); }
+    if (fx.light) { if (LIB.LIGHTS[fx.light]) vf.push(LIB.LIGHTS[fx.light](W, H, d), 'setsar=1', 'format=yuv420p'); else j.warnings.push(`scene ${k + 1}: light "${String(fx.light).slice(0, 14)}" not known; left out`); }
     if (tin && !TDEF[tin.kind]) j.warnings.push(`scene ${k + 1}: transition "${String(tin.kind).slice(0, 12)}" not known; cut used`);
     vf.push(...transitionFx(tin && TDEF[tin.kind] ? tin : null, tnext, d, W, H, zf));
     const nullIdx = split ? 2 : 1;
@@ -664,7 +757,7 @@ async function processJob(j) {
     } else args.push('-t', String(d), '-map', '0:v:0', '-map', audioFromClip ? '0:a:0' : `${nullIdx}:a:0`, '-vf', vf.join(','));
     // sound moments (doc 239): nativeGain in dB turns this clip's own sound up or down (-20 to +12)
     const ng = Math.max(-20, Math.min(12, Number(s.nativeGain) || 0));
-    if (audioFromClip) args.push('-af', 'aresample=48000,aformat=channel_layouts=stereo' + (ng ? `,volume=${round(ng, 2)}dB` : '') + (sp !== 1 ? ',' + atempoChain(sp) : '') + (fz > 0 ? `,atrim=duration=${round(d - fz, 3)}` : '') + ',apad,afade=t=in:d=0.02');
+    if (audioFromClip) args.push('-af', 'aresample=48000,aformat=channel_layouts=stereo' + (s.cleanVoice === true ? ',highpass=f=85,afftdn=nr=14:nf=-32:tn=1' : '') + (ng ? `,volume=${round(ng, 2)}dB` : '') + (sp !== 1 ? ',' + atempoChain(sp) : '') + (fz > 0 ? `,atrim=duration=${round(d - fz, 3)}` : '') + ',apad,afade=t=in:d=0.02');
     args.push('-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-r', '30',
       '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-video_track_timescale', '30000', out);
     await run('ffmpeg', args, 900000).catch((e) => { throw new Error(`scene ${k + 1}: ${e.message}`); });
@@ -680,6 +773,24 @@ async function processJob(j) {
     if (tin && TPREV.has(tin.kind)) await prevPass(out, pieces[k - 1] || null, tin, W, H, dir, k).catch((e) => j.warnings.push(`scene ${k + 1}: ${tin.kind} left out (${String(e.message).slice(0, 80)})`));
     pieces.push(out);
     setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length));
+  }
+
+  // R4 (doc 272): bring the light and the tint of our clips near the owner's reference (one colour table per clip, applied under the text)
+  const matchF = [];
+  if (c.fx && c.fx.match && Array.isArray(c.fx.match.L)) {
+    setStep(j, 'colours', 76);
+    const items = scenes.map((s, i) => ({ k: i, out: path.join(dir, `match${i}.cube`), files: [pieces[i]] }));   // one table per shot: the sun side and the shade side of a street differ
+    const spec = path.join(dir, 'match.json');
+    fs.writeFileSync(spec, JSON.stringify({ ref: c.fx.match, items: items.map(({ out, files: f }) => ({ out, files: f })) }));
+    let res = null;
+    try { res = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'clips.py'), '--grade', spec], 300000)).trim().split('\n').pop()); } catch (e) { res = { ok: false, error: e.message }; }
+    if (!res || !res.ok) j.warnings.push('colours not matched to the reference: ' + String((res && res.error) || 'no answer').slice(0, 100));
+    else items.forEach((it, i) => {
+      if (!res.done[i] || !fs.existsSync(it.out)) return;
+      let t0 = 0; const on = [];
+      scenes.forEach((s, k) => { const a = round(t0, 3), b = round(t0 + s.duration, 3); t0 += s.duration; if (k === it.k) on.push(`gte(t,${round(Math.max(0, a - 0.01), 3)})*lt(t,${round(b - 0.01, 3)})`); });
+      matchF.push(`lut3d=file=${it.out}:interp=tetrahedral:enable='${on.join('+')}'`);
+    });
   }
 
   // 3. join the pieces
@@ -773,7 +884,7 @@ async function processJob(j) {
   for (const pt of pointers) assEv.push(...pointerEvents(pt, W, H));
   let assF = null;
   if (assEv.length) { const af = path.join(dir, 'subs.ass'); fs.writeFileSync(af, assFile(W, H, assEv)); assF = `ass=filename=${af}:fontsdir=${path.join(WORK, 'fonts')}`; }
-  const vchain = [...gradeFx(c.fx, total, W, H, j.warnings), ...draws, ...(assF ? [assF] : [])];   // T4: the look and beat effects go under the text and logo
+  const vchain = [...matchF, ...gradeFx(c.fx, total, W, H, j.warnings), ...draws, ...(assF ? [assF] : [])];   // T4: the look and beat effects go under the text and logo
   const mix = ['[0:a]anull[a0]'];
   const mixIn = ['[a0]'];
   let idx = 1;
@@ -847,10 +958,14 @@ async function processJob(j) {
     ...(vchain.length || logoV ? ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']),
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(total), '-movflags', '+faststart', final], 1200000);
   try { await finish(fc.join(';')); }
-  catch (e) {   // the libass layer failed: finish without it rather than lose the video
+  catch (e0) { let e = e0;
+    if (/NaN/.test(String(e.message))) {   // R5: a very short, silent video: the loudness filter has nothing to measure
+      fc[fc.length - 1] = fc[fc.length - 1].replace('loudnorm=I=-14:TP=-1.5:LRA=11,', ''); e = null; await finish(fc.join(';')).catch((x) => { e = x; }); }
+    if (!e) { /* done without it */ } else {   // the libass layer failed: finish without it rather than lose the video
     if (!assF) throw e;
     j.warnings.push('animated text, caption looks and pointers left out: ' + String(e.message).slice(0, 100));
     await finish(fc.join(';').split(',' + assF).join('').split(assF + ',').join('').split(assF).join('null'));
+    }
   }
   // loudness: one quick correction so every video lands near -14 LUFS (TikTok/Reels level)
   const meas = await measureLufs(final);
@@ -872,4 +987,4 @@ async function processJob(j) {
   if (Math.abs(j.length - total) > 0.6) j.warnings.push(`length ${j.length}s differs from plan ${total}s`);
 }
 
-module.exports = { submit, getJob, _test: { validate, ffColor, wrap, builtinSfx, atempoChain, transitionFx, gradeFx, TDEF, LOOKS, assColor, captionEvents, textEvent, pointerEvents, assFile, SFX } };
+module.exports = { submit, getJob, _test: { validate, cropPlan, ffColor, wrap, builtinSfx, atempoChain, transitionFx, gradeFx, TDEF, LOOKS, assColor, captionEvents, textEvent, pointerEvents, assFile, SFX } };

@@ -44,7 +44,7 @@ async function fetchClip(url) {
 
 // S4c: small pictures from the clips at given seconds (for Gemini Lyria to see the video it writes music for)
 async function frames(body) {
-  const list = Array.isArray(body && body.frames) ? body.frames.slice(0, 10) : [];
+  const list = Array.isArray(body && body.frames) ? body.frames.slice(0, 40) : [];
   const size = [512, 768, 1024].includes(Number(body && body.size)) ? Number(body.size) : 512;   // T3: detail boxes want a bigger picture
   if (!list.length) return { code: 400, body: { ok: false, error: 'frames: a list of {url, t}' } };
   fs.mkdirSync(DIR, { recursive: true }); tidy();
