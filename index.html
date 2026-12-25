@@ -229,6 +229,14 @@ a{color:var(--blue)}
 .sref{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}
 .sref button{border:0;background:none;font-weight:700;font-size:16px;color:var(--ink,#1d1b18);cursor:pointer;min-height:44px}
 /* ✂️ Editor window (R6, doc 275): 4 parts, one video at a time */
+.edres{display:grid;gap:14px}.edr{background:var(--card,#fff);border:1px solid var(--line,#e2ddd5);border-radius:18px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
+.edr.top{border:2px solid var(--ink,#161514)}.edrv{position:relative;background:#12100e;height:330px;display:grid;place-items:center}.edr.top .edrv{height:390px}.edrv video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.edrv .edrb{position:absolute;left:10px;top:10px;z-index:1;pointer-events:none}.edrv .edrn{color:#fff;font-size:15px;text-align:center;padding:0 20px}
+.edrt{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px}.edrt b.t{font-size:18px;line-height:1.25}.edrt small{color:var(--mute,#6E6860);font-size:14px;font-weight:400}
+.edst{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.edst div{background:var(--bg,#F6F3EE);border-radius:12px;padding:9px 4px;text-align:center;font-size:13px;color:var(--mute,#6E6860);line-height:1.25}.edst b{display:block;font-size:21px;color:var(--ink,#161514);font-variant-numeric:tabular-nums}
+.edst .up{background:var(--ok-b,#E3F1EC);color:var(--ok-f,#155C3A)}.edst .up b{color:var(--ok-f,#155C3A)}.edst .low{background:var(--warn-b,#FCEFD9);color:var(--warn-f,#7A3E00)}.edst .low b{color:var(--warn-f,#7A3E00)}
+.edr .edchips{margin:0}.edr .edchip{min-height:40px}
+@media(min-width:1000px){.edwide .edres{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.edwide .edr .edrv,.edwide .edr.top .edrv{height:360px}}
 .edtabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--gray-b,#EFEBE4);border-radius:14px;padding:4px}
 .edtabs button{min-height:48px;border:0;border-radius:11px;background:none;font-weight:700;font-size:15px;cursor:pointer;color:var(--soft,#4E4943);position:relative;padding:2px 4px}
 .edtabs button.on{background:var(--card,#fff);color:var(--ink,#161514);box-shadow:0 1px 3px rgba(0,0,0,.14)}
@@ -1603,26 +1611,27 @@ var EDHK = { teaser: 'teaser first', question: 'question', mid_action: 'mid-acti
 var EDMU = { made: 'song made for it', native: 'real sound', voice: '🎤 owner\'s voice', sing: 'AI song with singing', instrumental: 'AI music', trend: '🔥 trending', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing' };
 // 📈 what worked (doc 259): the real numbers of each edit sent to posting, next to how it was made
 function edK(n){ n = Number(n); if (!isFinite(n)) return '—'; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(Math.round(n)); }
-function edResultsCard(rs){
+function edResultsCard(rs, d){
   if (!rs || !rs.length) return '';
-  var withN = rs.filter(function(x){ return x.stage === 'numbers'; }), ready = withN.filter(function(x){ return Number(x.days) >= 2; });
-  var best = ready.slice().sort(function(a, b){ return Number(b.views) - Number(a.views); })[0];
-  var h = '<div class="card st"><div class="h2">📈 How your edits did</div>' +
-    '<div class="muted">' + (ready.length >= 3 ? 'The Brain uses these as hints for the next edits: it leans toward what the best ones share.' : 'The Brain starts learning from these once 3 posted edits have numbers (' + ready.length + ' so far). Numbers come from the apps every 6 hours.') + '</div>';
-  if (best && ready.length >= 2) h += '<div class="sts">🏆 Best so far: <b>' + esc(best.title) + '</b> · ' + edK(best.views) + ' views' + (best.vs_usual != null ? ' · ' + esc(best.vs_usual) + '× your usual' : '') + '</div>';
-  rs.forEach(function(x){
-    var m = x.made || {}, made = [m.feeling || '', m.hook_style ? '🪝 ' + (EDHK[m.hook_style] || m.hook_style) : '', m.music ? (EDMU[m.music] || m.music) : '', m.seconds ? m.seconds + ' s' : '', m.template ? '⭐ ' + m.template : ''].filter(Boolean).join(' · ');
-    h += '<div class="sts"><div class="stt">' + esc(x.title) + (x.label ? ' <span class="muted">· version ' + esc(x.label) + '</span>' : '') + '</div>';
-    if (x.stage === 'numbers') {
-      h += '<div>' + edK(x.views) + ' views' + (x.er != null ? ' · ' + esc(x.er) + '% engagement' : '') + (x.vs_usual != null ? ' · <b>' + esc(x.vs_usual) + '× your usual</b>' : '') +
-        ' <span class="muted">· posted ' + esc(x.posted_at || '') + (x.days != null ? ', ' + esc(x.days) + ' day' + (x.days == 1 ? '' : 's') + ' ago' : '') + '</span></div>' +
-        '<div class="edchips">' + (x.apps || []).map(function(a){ return '<button class="edchip"' + (a.url ? ' data-mulink="' + esc(a.url) + '"' : ' disabled') + '>' + esc((EDAPP[a.platform] || a.platform) + ' ' + edK(a.views)) + (a.url ? ' ›' : '') + '</button>'; }).join('') + '</div>';
-    } else h += '<div class="muted">' + esc({ in_folder: '📤 In the To Post folder, not posted yet', waiting: '📤 In the posting line, not posted yet', no_numbers_yet: '✅ Posted ' + (x.posted_at || '') + ': the numbers come within 6 hours' }[x.stage] || '') + '</div>';
+  var ready = rs.filter(function(x){ return x.stage === 'numbers' && Number(x.days) >= 2; }), rank = function(x){ return x.stage === 'numbers' ? Number(x.vs_usual != null ? x.vs_usual : 0) * 1e9 + Number(x.views || 0) : -1; };
+  var best = ready.length >= 2 ? ready.slice().sort(function(a, b){ return rank(b) - rank(a); })[0] : null;
+  var list = rs.slice().sort(function(a, b){ return (b === best) - (a === best); });   // the best one first, then the newest
+  var url = function(x){ if (x.video_url) return x.video_url; var v = ((d && d.videos) || []).filter(function(q){ return String(q.edit_id) === String(x.edit_id); })[0]; if (!v) return ''; var q = (v.versions || []).filter(function(w){ return w.label === x.label; })[0]; return (q && q.video_url) || v.video_url || ''; };
+  var h = '<div class="edsec">📈 How your videos did</div><div class="muted" style="margin:0 2px">' + (ready.length >= 3 ? 'The Brain uses these as hints for the next edits: it leans toward what the best ones share.' : 'The Brain starts learning from these once 3 posted videos have numbers (' + ready.length + ' so far). New numbers every 6 hours.') + '</div><div class="edres">';
+  list.forEach(function(x){
+    var m = x.made || {}, made = [m.feeling || '', m.hook_style ? '🪝 ' + (EDHK[m.hook_style] || m.hook_style) : '', m.music ? (EDMU[m.music] || m.music) : '', m.seconds ? m.seconds + ' s' : '', m.template ? '⭐ ' + m.template : ''].filter(Boolean).join(' · '), u = url(x), num = x.stage === 'numbers', vs = Number(x.vs_usual);
+    h += '<div class="edr' + (x === best ? ' top' : '') + '"><div class="edrv">' + (x === best ? '<span class="edrb">' + pill('🏆 Best so far', 'ok') + '</span>' : '') +
+      (u ? '<video controls playsinline preload="metadata" data-edres="1" src="' + esc(u) + '#t=1"></video>' : '<div class="edrn">🎬 The video file is not saved here any more. Watch it in the app below.</div>') + '</div><div class="edrt"><div><b class="t">' + esc(x.title) + '</b><br><small>' +
+      esc([x.label ? 'version ' + x.label : '', x.posted_at ? 'posted ' + x.posted_at + (x.days != null ? ', ' + x.days + ' day' + (x.days == 1 ? '' : 's') + ' ago' : '') : ''].filter(Boolean).join(' · ')) + '</small></div>';
+    if (num) h += '<div class="edst"><div><b>' + edK(x.views) + '</b>views</div><div class="' + (x.vs_usual == null ? '' : vs >= 1.2 ? 'up' : vs < 0.8 ? 'low' : '') + '"><b>' + (x.vs_usual == null ? '—' : esc(x.vs_usual) + '×') + '</b>your usual</div><div><b>' + (x.er == null ? '—' : esc(x.er) + '%') + '</b>engagement</div></div>' +
+        '<div class="edchips">' + (x.apps || []).map(function(a){ return '<button class="edchip"' + (a.url ? ' data-mulink="' + esc(a.url) + '"' : ' disabled') + '>' + esc((EDAPP[a.platform] || a.platform) + (a.views != null ? ' ' + edK(a.views) : '')) + (a.url ? ' ›' : '') + '</button>'; }).join('') + '</div>';
+    else h += '<div class="muted">' + esc({ in_folder: '📤 In the To Post folder, not posted yet', waiting: '📤 In the posting line, not posted yet', no_numbers_yet: '✅ Posted ' + (x.posted_at || '') + ': the numbers come within 6 hours' }[x.stage] || '') + '</div>';
     if (made) h += '<div class="muted">Made with: ' + esc(made) + '</div>';
-    h += '</div>';
+    h += '</div></div>';
   });
   return h + '</div>';
 }
+document.addEventListener('play', function(e){ if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-edres')) Array.prototype.forEach.call(document.querySelectorAll('video[data-edres]'), function(v){ if (v !== e.target) v.pause(); }); }, true);   // one video at a time
 // 🔗 the free video-link test (doc 261): can the editor server fetch a public TikTok, Instagram reel and YouTube Short from a link?
 var EDLK = { ip_blocked: 'The site blocks our server\'s internet address.', share: 'Could not open this share link. Paste the reel\'s own address, or upload the video.', login: 'The site asked for a login (a private or age-locked post, or the site is blocking logged-out visits right now).', bot_check: 'The site asked the server to prove it is not a robot.',
   rate_limit: 'Too many tries from the server for now. It works again later.', region: 'Not available in the server\'s country.', not_found: 'The video is gone, or the link is not a video.',
@@ -1911,7 +1920,7 @@ function stEditor(r){
   var h = '<div class="edtabs" role="tablist">' + T.map(function(t){ return '<button role="tab" aria-selected="' + (view === t[0]) + '" class="' + (view === t[0] ? 'on' : '') + '" data-edview="' + t[0] + '"><span>' + t[1] + '</span>' + t[2] + (t[0] === 'settings' && dot ? '<i title="The brand card is not saved yet"></i>' : '') + '</button>'; }).join('') + '</div>';
   if (view === 'new') return h + edNewCard(d);
   if (view === 'settings') return h + '<div class="edlist">' + edLogoCard(d.brand || {}) + edBrandCard(bc) + edLinkCard(d.link_test) + '</div>';
-  if (view === 'results') return h + (edResultsCard(d.results) || '<div class="card st"><div class="h2">📈 How your edits did</div><div class="muted">Nothing here yet. Send an edit to posting and its views show here.</div></div>') + edLearnedCard(d) + edRecentCard(d.recent);
+  if (view === 'results') return h + (edResultsCard(d.results, d) || '<div class="card st"><div class="h2">📈 How your edits did</div><div class="muted">Nothing here yet. Send an edit to posting and its views show here.</div></div>') + edLearnedCard(d) + edRecentCard(d.recent);
   var vids = d.videos || [], v = ED.vid && vids.filter(function(x){ return edKey(x) === ED.vid; })[0];
   return h + (v ? edVideoPage(v, d) : edVideoList(d));
 }
