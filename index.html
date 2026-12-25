@@ -228,6 +228,33 @@ a{color:var(--blue)}
 .srow{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .sref{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}
 .sref button{border:0;background:none;font-weight:700;font-size:16px;color:var(--ink,#1d1b18);cursor:pointer;min-height:44px}
+/* ✂️ Editor window (R6, doc 275): 4 parts, one video at a time */
+.edtabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--gray-b,#EFEBE4);border-radius:14px;padding:4px}
+.edtabs button{min-height:48px;border:0;border-radius:11px;background:none;font-weight:700;font-size:15px;cursor:pointer;color:var(--soft,#4E4943);position:relative;padding:2px 4px}
+.edtabs button.on{background:var(--card,#fff);color:var(--ink,#161514);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.edtabs span{margin-right:5px}
+@media(max-width:640px){.edtabs button{min-height:58px;font-size:14px}.edtabs span{display:block;margin:0 0 1px;font-size:19px;line-height:1.15}}
+main.edwide .sref{margin-bottom:-58px;position:relative;z-index:1;justify-content:flex-end;align-self:flex-end;min-height:44px}main.edwide .sref .muted{display:none}main.edwide .spick{padding-right:110px}
+.edtabs i{position:absolute;top:6px;right:8px;width:9px;height:9px;border-radius:50%;background:#C2410C}
+.edsec{font-size:17px;font-weight:800;margin:6px 2px -4px}
+.edlist{display:grid;gap:10px}
+.edrow{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--card,#fff);border:1px solid var(--line,#e2ddd5);border-radius:16px;padding:10px;cursor:pointer;min-width:0}
+.edrow .edth{flex:none;width:60px;height:96px;border-radius:10px;background:#d9d3c8;object-fit:cover;pointer-events:none;display:grid;place-items:center;font-size:22px}
+.edrow .edtx{min-width:0;flex:1}.edrow b{display:block;font-size:17px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.edrow small{display:block;color:var(--mute,#6E6860);font-size:14px;margin:2px 0 5px}.edrow .edgo{color:var(--mute,#6E6860);font-size:22px;flex:none}
+.edhead{display:flex;align-items:center;gap:6px;min-width:0}.edback{flex:none;min-height:44px;border:0;background:none;font-weight:700;font-size:16px;color:var(--blue,#0B5FA5);cursor:pointer;padding:0 8px 0 0}
+.edhead h2{font-size:19px;line-height:1.25;margin:0;min-width:0;flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.edpage{display:grid;gap:14px}.edleft,.edright{display:flex;flex-direction:column;gap:10px;min-width:0}
+.edlabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.edlabs button{min-height:54px;border-radius:12px;border:2px solid var(--line,#e2ddd5);background:var(--card,#fff);font-weight:800;font-size:17px;line-height:1.2;cursor:pointer}
+.edlabs small{display:block;font-weight:600;font-size:13px;color:var(--mute,#6E6860)}.edlabs button.on{background:var(--ink,#161514);border-color:var(--ink,#161514);color:#fff}.edlabs button.on small{color:#fff}
+.edstage{background:#000;border-radius:16px;overflow:hidden;height:min(62vh,600px);aspect-ratio:9/16;max-width:100%;margin:0 auto}.edstage video{width:100%;height:100%;object-fit:contain;display:block}
+.edstage .edx{height:100%;border-radius:0}
+.edmeta{text-align:center;color:var(--mute,#6E6860);font-size:15px}
+.edmore{border:1px solid var(--line,#e2ddd5);border-radius:14px;background:var(--card,#fff);padding:0 14px}.edmore>summary{min-height:50px;display:flex;align-items:center;font-weight:700;cursor:pointer}.edmore[open]{padding-bottom:12px}
+.edstep{border-top:1px solid var(--line,#e2ddd5);padding-top:12px;margin-top:6px}.edstep:first-of-type{border-top:0;padding-top:0}.edsth{font-weight:800;font-size:17px;margin-bottom:6px}.edsth span{font-weight:500;color:var(--mute,#6E6860);font-size:14px}
+.edfold>.card>.hrow{cursor:default}
+@media(min-width:1000px){main.edwide{max-width:1120px}.edwide .edlist{grid-template-columns:repeat(2,minmax(0,1fr))}.edwide .edpage{grid-template-columns:minmax(0,380px) minmax(0,1fr);align-items:start;gap:24px}.edwide .edleft{position:sticky;top:150px}.edwide .edstage{height:clamp(320px,calc(100vh - 430px),620px)}.edwide .ednarrow{max-width:680px;width:100%;margin:0 auto}}
 .edgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
 .edv{border:2px solid var(--line,#e2ddd5);border-radius:12px;padding:4px;min-width:0}
 .edv.on{border-color:var(--ink,#1d1b18)}
@@ -1065,7 +1092,7 @@ function stAsk(msg, yes){   // Telegram's yes/no box takes at most 256 character
   try { if (tg && tg.showConfirm) { tg.showConfirm(msg, function(ok){ if (ok) yes(); }); return; } } catch (e) {}
   if (window.confirm(msg)) yes(); }
 
-function stLeave(slug){ ST.on = false; stShowBars(true); S.slug = slug; S.tab = 'today'; S.args = {}; load(); }
+function stLeave(slug){ ST.on = false; $('main').classList.remove('edwide'); stShowBars(true); S.slug = slug; S.tab = 'today'; S.args = {}; load(); }
 document.addEventListener('click', function(e){
   var t = e.target.closest('[data-stab]'); if (t) { e.stopPropagation(); ST.tab = t.getAttribute('data-stab'); stTabs(); stDraw(); window.scrollTo(0, 0); return; }
   var c = e.target.closest('[data-sclient]'); if (c) { e.stopPropagation(); stLeave(c.getAttribute('data-sclient')); return; }
@@ -1077,6 +1104,9 @@ document.addEventListener('click', function(e){
   var r3b = e.target.closest('#r3d [data-r3], #r3d [data-r3n]'); if (r3b) { e.stopPropagation(); r3Click(r3b); return; }
   var cx = e.target.closest('[data-cc]'); if (cx) { e.stopPropagation(); ccAct(cx); return; }
   var mu = e.target.closest('[data-mu]'); if (mu) { e.stopPropagation(); muRun(mu); return; }
+  var evw = e.target.closest('[data-edview]'); if (evw) { e.stopPropagation(); ED.view = evw.getAttribute('data-edview'); ED.vid = ''; ED.lab = ''; ED.open = ''; stDraw(); window.scrollTo(0, 0); return; }
+  var evd = e.target.closest('[data-edvid]'); if (evd) { e.stopPropagation(); var back = !evd.getAttribute('data-edvid'); if (!back) ED.listY = window.scrollY || 0; ED.vid = evd.getAttribute('data-edvid'); ED.lab = ''; ED.open = ''; stDraw(); window.scrollTo(0, back ? ED.listY || 0 : 0); return; }
+  var elb = e.target.closest('[data-edlab]'); if (elb) { e.stopPropagation(); ED.lab = elb.getAttribute('data-edlab'); ED.open = ''; var yl = window.scrollY || 0; stDraw(); window.scrollTo(0, yl); return; }
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
   var eq = e.target.closest('[data-edpost]'); if (eq) { e.stopPropagation(); edSendPost(eq); return; }
   var elt = e.target.closest('[data-edlinktest]'); if (elt) { e.stopPropagation(); if (!elt.disabled) edLinkTest(elt); return; }
@@ -1445,7 +1475,11 @@ function edPost(body){
     .then(function(r){ return r.json(); }).catch(function(){ return { ok: false, error: 'network' }; });
 }
 function edHere(slug){ return ST.on && ST.tab === 'editor' && ST.pick === slug; }
-function edRedraw(slug){ if (ED.picking) return; try { edBrandKeep(); } catch (e) {} if (edHere(slug)) { var y = window.scrollY || 0; stDraw(); window.scrollTo(0, y); } }
+function edRedraw(slug){ if (ED.picking) return; try { edBrandKeep(); } catch (e) {} if (edHere(slug)) {
+  var y = window.scrollY || 0, old = document.getElementById('edplay'), was = old && !old.paused; stDraw();
+  var nw = document.getElementById('edplay');   // the page refreshes itself while an edit is made: the video you watch keeps playing
+  if (old && nw && old.getAttribute('src') === nw.getAttribute('src')) { nw.parentNode.replaceChild(old, nw); if (was) { var pr = old.play(); if (pr && pr.catch) pr.catch(function(){}); } }
+  window.scrollTo(0, y); } }
 function edWorking(d){ var lt = d.link_test; if (lt && (lt.status === 'queued' || lt.status === 'testing') && Number(lt.minutes) < 16) return true; return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
 function edLoad(slug){
   if (ED.busy[slug]) return; ED.busy[slug] = true;
@@ -1745,19 +1779,18 @@ function edTplRemove(b){
 }
 function edNewClear(){ var nw = edNew(); if (nw.up) return; nw.files = []; edRedraw(ST.pick); }
 function edNewCard(d){
-  var nw = edNew(), up = nw.up, list = (d.new_edits || []);
-  var h = '<div class="card st"><div class="hrow"><div class="h2">🎬 New edit</div>' + (up ? pill('Uploading…', 'warn') : '') + '</div>' +
-    '<div class="muted">Upload clips from your phone and say what you want. The Brain watches them and makes 3 versions (A, B, C) here and in Telegram.</div>';
+  var nw = edNew(), up = nw.up;
+  var h = '<div class="card st ednarrow"><div class="hrow"><div class="h2">🎬 New edit</div>' + (up ? pill('Uploading…', 'warn') : '') + '</div>';
   if (up) {
     h += up.files.map(function(f, i){ var p = up.pct[i] || 0; return '<div class="ednf"><span>' + (nw.ref === f ? '🎞 ' : '') + esc(f.name) + '</span><span>' + (up.done[i] === true ? '✅' : up.done[i] === false ? '❌' : p + '%') + '</span></div><div class="edbar"><i style="width:' + p + '%"></i></div>'; }).join('') +
       '<div class="muted">Keep this page open until the upload finishes.</div><button class="sgo" data-ednewstop="1">Stop</button>';
   } else {
     var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
-    h += '<button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button>';
+    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button>';
     if (nw.files.length) h += nw.files.map(function(f){ return '<div class="ednf"><span>' + esc(f.name) + '</span><span class="muted">' + edMB(f.size) + '</span></div>'; }).join('') +
       '<div class="muted">' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' · ' + edMB(tot) + ' <button class="edchip" data-ednewclear="1">Clear</button></div>';
     var tps = d.templates || [];
-    h += '<div class="muted" style="margin-top:10px">🎞 Make it look like a video you like (optional): only its style is copied, never its footage or words.</div>';
+    h += '</div><div class="edstep"><div class="edsth">2 · A video to copy <span>optional</span></div><div class="muted">Only its style is copied, never its footage or words.</div>';
     if (nw.ref || nw.link) h += (nw.ref ? '<div class="ednf"><span>🎞 ' + esc(nw.ref.name) + '</span><span class="muted">' + edMB(nw.ref.size) + ' <button class="edchip" data-ednewrefx="1">✖</button></span></div>'
         : '<div class="ednf"><span>🔗 ' + esc(nw.link.label || 'Video from a link') + '</span><span class="muted"><button class="edchip" data-ednewlinkx="1">✖</button></span></div>') +
       '<label class="edsave"><input type="checkbox" id="ednewsave"' + (nw.save ? ' checked' : '') + '> ⭐ Save its style as a template</label>' +
@@ -1769,16 +1802,11 @@ function edNewCard(d){
       '<button class="sgo" data-ednewlinkget="1"' + (nw.linkBusy ? ' disabled' : '') + '>' + (nw.linkBusy ? '⏳ Getting the video… (up to a minute)' : '🔗 Get video') + '</button>';
     if (tps.length) h += '<div class="muted" style="margin-top:8px">…or use a style you saved:</div><div class="edchips">' + tps.map(function(t){ return '<button class="edchip' + (String(nw.tpl) === String(t.id) ? ' on' : '') + '" data-ednewtpl="' + esc(t.id) + '">⭐ ' + esc(t.name) + '</button>'; }).join('') + '</div>' +
       '<details><summary class="muted">Your templates</summary>' + tps.map(function(t){ return '<div class="ednf"><span>⭐ ' + esc(t.name) + ' <span class="muted">· ' + esc(edCut(t.summary || '', 70)) + (t.uses ? ' · used ' + t.uses + '×' : '') + '</span></span><button class="edchip" data-edtplrm="' + esc(t.id) + '" data-name="' + esc(t.name) + '">Remove</button></div>'; }).join('') + '</details>';
-    h += '<div class="muted" style="margin-top:10px">🎵 Music, chosen before the edit so the cuts follow it:</div>' + edMusicChips(nw.music || 'auto', 'data-ednewmusic');
-    h += '<input id="ednewtitle" maxlength="80" placeholder="Name (optional), e.g. Retwist for Aisha" value="' + esc(nw.title) + '">' +
+    h += '</div><div class="edstep"><div class="edsth">3 · Music</div>' + edMusicChips(nw.music || 'auto', 'data-ednewmusic');
+    h += '</div><div class="edstep"><div class="edsth">4 · What you want</div><input id="ednewtitle" maxlength="80" placeholder="Name (optional), e.g. Retwist for Aisha" value="' + esc(nw.title) + '">' +
       '<textarea id="ednewwish" maxlength="500" rows="3" placeholder="What do you want? (optional) e.g. fast cuts, white text, slow motion on the reveal, end on the salon name">' + esc(nw.wish) + '</textarea>' +
-      '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $0.25–0.45</button>';
+      '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $0.25–0.45</button></div>';
   }
-  list.forEach(function(n){
-    var j = n.job || {}, st = n.status === 'failed' || j.status === 'failed' ? '❌ Stopped: ' + esc(j.error || 'unknown reason')
-      : n.status === 'uploading' ? '⚠️ Upload not finished' : '⏳ Editing… ' + (j.minutes != null ? '(asked ' + j.minutes + ' min ago) ' : '') + 'the 3 versions show here and in Telegram.';
-    h += '<div class="sts"><div class="stt">🎬 ' + esc(n.title) + '</div><div class="muted">' + esc(n.at) + ' · ' + n.clips + ' clip' + (n.clips > 1 ? 's' : '') + (n.wish ? ' · “' + esc(edCut(n.wish, 90)) + '”' : '') + (n.music_choice && n.music_choice !== 'auto' ? ' · ' + esc(edMusicLabel(n.music_choice)) : '') + '</div><div class="muted">' + st + '</div></div>';
-  });
   return h + '</div>';
 }
 function edPut(u, f, mime, on){   // one clip straight into the private storage, with its progress
@@ -1810,7 +1838,7 @@ function edNewGo(){
         if (i >= files.length) {
           var n = nw.up.done.slice(0, clipsN).filter(function(x){ return x === true; }).length;
           if (!n) return edPost({ act: 'new_cancel', slug: slug, args: { project_id: pid } }).then(function(){ nw.up = null; edAnswer(slug, { ok: false, msg: 'No clip could be uploaded. Check your connection and try again.', data: (ED.d[slug] || {}).d }); });
-          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.link = null; nw.linkUrl = ''; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; } edAnswer(slug, r3); });
+          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.link = null; nw.linkUrl = ''; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; if (ED.view === 'new') { ED.view = 'videos'; ED.vid = ''; } } edAnswer(slug, r3); });
         }
         var k = i++;
         edPut(r.uploads[k].put_url, files[k], meta[k].mime, function(p){ if (p - (nw.up.pct[k] || 0) >= 4 || p === 100) { nw.up.pct[k] = p; edRedraw(slug); } }).then(function(ok){ nw.up.done[k] = ok; nw.up.pct[k] = ok ? 100 : (nw.up.pct[k] || 0); edRedraw(slug); next(); });
@@ -1825,7 +1853,7 @@ function edThink(v){   // what the Brain thought before cutting, and its questio
   var D = t && t.direction, FL = { hype: '⚡ Hype', calm: '🌊 Calm', funny: '😂 Funny', satisfying: '🧘 Satisfying', emotional: '💛 Emotional' }, LO = { drop: 'the music drop', beat: 'a beat', real_sound: 'the real sound' };
   if (D && D.arc) {   // 🎬 the Director's brief (doc 237)
     var A = D.arc, hk = A.hook || {}, bd = A.build || {}, po = A.payoff || {}, en = A.end || {};
-    h += '<details class="edbrain"><summary>🎬 Director’s brief: ' + esc((FL[D.feeling] || D.feeling || '') + (D.length ? ' · ' + D.length + ' s' : '')) + (D.audience ? ' · for ' + esc(edCut(D.audience, 60)) : '') + '</summary>' +
+    h += '<details class="edbrain" open><summary>🎬 Director’s brief: ' + esc((FL[D.feeling] || D.feeling || '') + (D.length ? ' · ' + D.length + ' s' : '')) + (D.audience ? ' · for ' + esc(edCut(D.audience, 60)) : '') + '</summary>' +
       (D.audience ? '<div>👥 <b>For:</b> ' + esc(D.audience) + (D.goal ? ' → ' + esc(D.goal) : '') + '</div>' : '') +
       '<div>🪝 <b>Hook:</b> ' + esc(hk.what || '') + (hk.style ? ' <span class="muted">(' + esc(HK[hk.style] || hk.style) + (hk.found_score != null ? ', best moment found ' + esc(hk.found_score) + '/10' : '') + ')</span>' : '') + '</div>' +
       '<div>📈 <b>Build</b>' + (bd.pace ? ' (' + esc(bd.pace) + ')' : '') + ': ' + esc(bd.what || '') + '</div>' +
@@ -1846,12 +1874,16 @@ function edThink(v){   // what the Brain thought before cutting, and its questio
       (D.clips || []).map(function(c){ return '<div class="muted">🎞️ Clip ' + esc(Number(c.clip) + 1) + ': ' + (c.like ? '👍 ' + esc(c.like) : '') + (c.skip ? ' · 🚫 ' + esc(c.skip) : '') + '</div>'; }).join('') + '</details>';
   } else if (t && (t.brief || t.hook)) {
     var b = t.brief || {}, k = t.hook || {};
-    h += '<details class="edbrain"><summary>🧠 How the Brain thought about it' + (b.audience ? ': for ' + esc(String(b.audience).slice(0, 60)) : '') + '</summary>' +
+    h += '<details class="edbrain" open><summary>🧠 How the Brain thought about it' + (b.audience ? ': for ' + esc(String(b.audience).slice(0, 60)) : '') + '</summary>' +
       (b.audience ? '<div>👥 <b>For:</b> ' + esc(b.audience) + '</div>' : '') + (b.feeling ? '<div>💛 <b>Feeling:</b> ' + esc(b.feeling) + '</div>' : '') + (b.goal ? '<div>🎯 <b>Goal:</b> ' + esc(b.goal) + '</div>' : '') +
       '<div>🪝 <b>Hook:</b> ' + (k.found ? 'best moment in the clips scores ' + esc(k.found.score) + '/10' : 'no strong moment found') + (k.strong_enough ? ', strong enough.' : ', so it builds one: ' + esc(HK[k.fix] || k.fix || '') + '.') + (k.why ? ' ' + esc(k.why) : '') + '</div>' +
       (t.keep_watching ? '<div>👀 <b>Keeps people watching:</b> ' + esc(t.keep_watching) + '</div>' : '') +
       (t.clips || []).map(function(c){ return '<div class="muted">🎞️ Clip ' + esc(Number(c.clip) + 1) + ': ' + (c.like ? '👍 ' + esc(c.like) : '') + (c.skip ? ' · 🚫 ' + esc(c.skip) : '') + '</div>'; }).join('') + '</details>';
   }
+  return h;
+}
+function edQuestions(v){   // the Brain's questions, answered or not
+  var h = '';
   (v.questions || []).forEach(function(q, i){
     var qi = q.id != null ? q.id : i;
     if (q.answer) { h += '<div class="muted">❓ ' + esc(q.q) + ' → ✅ ' + esc(q.answer) + '</div>'; return; }
@@ -1871,59 +1903,100 @@ function stEditor(r){
   if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open)) edLoad(slug);
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
-  var d = m.d, vids = d.videos || []; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || ''; var h = edNewCard(d) + edLogoCard(d.brand || {}) + edBrandCard(d.brand_card) + edResultsCard(d.results) + edRecentCard(d.recent);
-  if (!vids.length) return h + '<div class="card st"><div class="h2">✂️ Editor</div><div class="muted">No edited video yet for this client. Start a 🎬 New edit above, or approve a plan in the Coach tab.</div></div>' + edLinkCard(d.link_test);
-  var MUS = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
-  vids.forEach(function(v){
-    var job = v.job || {}, working = job.status === 'queued' || job.status === 'working';
-    h += '<div class="card st"><div class="hrow"><div class="h2">🎬 ' + esc(v.title) + '</div>' + pill(working ? 'Changing…' : 'Version ' + v.version, working ? 'warn' : 'ok') + '</div>' +
-      '<div class="muted">' + esc(v.made_txt + ' · ' + (v.versions_made > 1 ? v.versions_made + ' versions so far' : 'first version') + (v.brain_ok ? ' · made by the Brain' : ' · made without the Brain')) + '</div>';
-    if (v.new_edit && v.wish && !v.change) h += '<div class="muted">✍️ You asked: “' + esc(v.wish) + '”</div>';
-    if (v.reference) h += '<div class="muted">🎞 Like your reference' + (v.reference.summary ? ': ' + esc(v.reference.summary) : ' (' + esc(v.reference.name || '') + ')') + '</div>';
-    if (v.template) h += '<div class="muted">⭐ Template: ' + esc(v.template) + '</div>';
-    if (v.music_choice && v.music_choice !== 'auto') h += '<div class="muted">🎵 Music you chose: ' + esc(edMusicLabel(v.music_choice)) + '</div>';
-    if (v.voice_script && v.voice_script.length) h += '<div class="muted">🎤 Read in the owner\'s voice: ' + v.voice_script.map(function(l){ return '“' + esc(l) + '”'; }).join(' ') + '</div>';
-    if (v.trend_song && v.trend_song.title) h += '<div class="muted">🔥 Inspired by: ' + esc(v.trend_song.title + ' — ' + (v.trend_song.artist || '')) + (v.trend_song.rank ? ' (#' + esc(v.trend_song.rank) + ' on TikTok)' : '') + '. A new song in its style; the real one is not in the video.' +
-      (v.trend_song.tiktok ? ' <button class="edchip" data-mulink="' + esc(v.trend_song.tiktok) + '">Listen ›</button>' : '') + '</div>';
-    if (v.change) h += '<div class="muted">✏️ Made from your change: “' + esc(v.change) + '”</div>';
-    if (working) h += '<div class="stw">⏳ Working on your change: “' + esc(job.change || '') + '” (asked ' + job.minutes + ' min ago). The new version shows here and in Telegram.</div>';
-    else if (job.status === 'failed') h += '<div class="stw">❌ The last edit stopped: ' + esc(job.error || 'unknown reason') + '</div>';
-    h += edPosting(v, d, working);
-    h += edThink(v);
-    var vs = v.versions && v.versions.length ? v.versions : [{ label: v.chosen || 'A', video_url: v.video_url, seconds: v.seconds, idea: '' }];
-    h += '<div class="edgrid">' + vs.map(function(x){
-      var used = x.label === v.chosen;
-      return '<div class="edv' + (used ? ' on' : '') + '"><div class="edl">' + esc(x.label) + (x.own_idea ? ' 💡' : '') + (used ? (v.chosen_by === 'brain' ? ' · used ⭐' : ' · used') : '') + (x.review && x.review.overall != null ? ' <span class="edsc">' + esc(x.review.overall) + '/10</span>' : '') + '</div>' +
-        (x.video_url ? '<video controls playsinline preload="metadata" src="' + esc(x.video_url) + '#t=0.1"></video>' : '<div class="edx">Not made<br><span class="muted">' + esc(String(x.error || '').slice(0, 80)) + '</span></div>') +
-        '<div class="muted edm">' + esc([x.seconds ? Math.round(x.seconds * 10) / 10 + ' s' : '', MUS[x.music] || x.music || '', x.drop_on_reveal ? 'drop on reveal' : ''].filter(Boolean).join(' · ')) + '</div></div>';
-    }).join('') + '</div>';
-    vs.forEach(function(x){
-      var used = x.label === v.chosen, key = v.edit_id + ':' + x.label;
-      var HS = { teaser: '🪝 teaser first', question: '🪝 question on screen', mid_action: '🪝 starts mid-action', punch: '🪝 zoom punch', as_found: '🪝 strongest moment first' }, rv = x.review;
-      h += '<div class="sts"><div class="stt">' + esc(x.label) + (x.own_idea ? ' · 💡 the Brain\'s own idea' : '') + (x.idea ? ' · ' + esc(x.idea) : '') + '</div>';
-      var tags = [HS[x.hook_style] || '', rv && rv.overall != null ? '⭐ ' + rv.overall + '/10' + (x.fixed ? ' before the fix' : '') : '', x.fixed ? '🔧 fixed after the self-review' : ''].filter(Boolean);
-      if (tags.length) h += '<div class="muted">' + esc(tags.join(' · ')) + '</div>';
-      if (rv && rv.verdict) h += '<div class="muted">👀 ' + esc(rv.verdict) + '</div>';
-      if (rv && (rv.problems || []).length) h += '<details><summary class="muted">' + (x.fixed ? 'What the review found (fixed)' : 'What the review found') + ' · ' + rv.problems.length + '</summary>' +
-        rv.problems.map(function(p){ return '<div class="edprob">' + (p.at != null ? esc(p.at) + ' s: ' : '') + esc(p.what) + (p.fix ? ' → ' + esc(p.fix) : '') + '</div>'; }).join('') + '</details>';
-      if (x.fixed && x.fixed.before_url) h += '<div class="muted"><a href="' + esc(x.fixed.before_url) + '" target="_blank" rel="noopener">See ' + esc(x.label) + ' before the fix</a></div>';
-      if (x.video_url && !used) h += '<button class="sgo pri" data-edpick="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '"' + (working ? ' disabled' : '') + '>✅ Use ' + esc(x.label) + '</button>';
-      if (x.video_url) h += '<button class="sgo" data-edopen="' + esc(key) + '"' + (working ? ' disabled' : '') + '>✏️ Change ' + esc(x.label) + (ED.open === key ? ' ▲' : '') + '</button>';
-      if (ED.open === key) h += '<div class="edbox"><div class="edchips">' + EDCHIPS.map(function(c){ return '<button class="edchip" data-edchip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
-        '<div class="muted">🎵 Other music (optional; the whole version is cut again to match it):</div>' + edMusicChips(ED.chgMusic || '', 'data-edchgmusic') +
-        '<textarea id="edtxt" maxlength="300" rows="3" placeholder="What should change? For example: open on the car turning, keep the engine sound, text in French">' + esc(ED.draft) + '</textarea>' +
-        '<button class="sgo pri" data-edsend="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '">Send to the Brain · about $0.20–0.40</button></div>';
-      h += '</div>';
-    });
-    h += '</div>';
-  });
-  var fb = d.feedback || [], ls = d.lessons || [], SC = { kind: 'this kind of video', client: 'all your videos' };
+  var d = m.d; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || '';
+  if (ED.slug !== slug) { ED.slug = slug; ED.view = 'videos'; ED.vid = ''; ED.lab = ''; ED.open = ''; }   // another client: back to their videos
+  if (edWorking(d)) edPollLater(slug);
+  var view = ED.view || 'videos', up = !!edNew().up, bc = d.brand_card, dot = bc && !bc.saved;
+  var T = [['videos', '🎬', 'Videos'], ['new', up ? '⬆️' : '＋', up ? 'Uploading' : 'New edit'], ['results', '📈', 'Results'], ['settings', '⚙️', 'Settings']];
+  var h = '<div class="edtabs" role="tablist">' + T.map(function(t){ return '<button role="tab" aria-selected="' + (view === t[0]) + '" class="' + (view === t[0] ? 'on' : '') + '" data-edview="' + t[0] + '"><span>' + t[1] + '</span>' + t[2] + (t[0] === 'settings' && dot ? '<i title="The brand card is not saved yet"></i>' : '') + '</button>'; }).join('') + '</div>';
+  if (view === 'new') return h + edNewCard(d);
+  if (view === 'settings') return h + '<div class="edlist">' + edLogoCard(d.brand || {}) + edBrandCard(bc) + edLinkCard(d.link_test) + '</div>';
+  if (view === 'results') return h + (edResultsCard(d.results) || '<div class="card st"><div class="h2">📈 How your edits did</div><div class="muted">Nothing here yet. Send an edit to posting and its views show here.</div></div>') + edLearnedCard(d) + edRecentCard(d.recent);
+  var vids = d.videos || [], v = ED.vid && vids.filter(function(x){ return edKey(x) === ED.vid; })[0];
+  return h + (v ? edVideoPage(v, d) : edVideoList(d));
+}
+// ---- the Editor window (R6, doc 275): 🎬 Videos (list → one video) · ＋ New edit · 📈 Results · ⚙️ Settings
+var EDSRC = { made: '🎵 song made for it', native: 'real sound', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing', voice: '🎤 owner\'s voice' };
+function edKey(v){ return v.project_id ? 'p' + v.project_id : v.trend_id ? 't' + v.trend_id : 'e' + v.edit_id; }   // stays the same when a change makes a new version
+function edBusy(v){ var j = v.job || {}; return j.status === 'queued' || j.status === 'working'; }
+function edState(v){   // one word about where this video is: [text, colour, group]
+  var P = v.posting, j = v.job || {};
+  if (edBusy(v)) return ['Changing…', 'warn', 'check'];
+  if (P && P.posted && P.posted.length) return ['✅ Posted', 'ok', 'sent'];
+  if (P && (P.status === 'failed' || (P.failed && P.failed.length))) return ['⚠️ Posting failed', 'bad', 'check'];
+  if (P) return ['📤 In the posting line', 'info', 'sent'];
+  if (j.status === 'failed') return ['Last change stopped', 'warn', 'check'];
+  if ((v.questions || []).some(function(q){ return !q.answer; })) return ['❓ Has a question', 'warn', 'check'];
+  return ['Ready to check', 'ok', 'check'];
+}
+function edVideoList(d){
+  var vids = d.videos || [], nws = d.new_edits || [], h = '';
+  var row = function(v){ var s = edState(v), n = (v.versions || []).filter(function(x){ return x.video_url; }).length;
+    return '<button class="edrow" data-edvid="' + esc(edKey(v)) + '">' + (v.video_url ? '<video class="edth" muted playsinline preload="metadata" tabindex="-1" aria-hidden="true" src="' + esc(v.video_url) + '#t=1"></video>' : '<span class="edth">🎬</span>') +
+      '<span class="edtx"><b>' + esc(v.title) + '</b><small>' + esc([v.made_txt, v.seconds ? Math.round(v.seconds) + ' s' : '', n > 1 ? n + ' versions' : ''].filter(Boolean).join(' · ')) + '</small>' + pill(s[0], s[1]) + '</span><span class="edgo" aria-hidden="true">›</span></button>'; };
+  if (nws.length) h += '<div class="edsec">Being made</div><div class="edlist">' + nws.map(function(n){
+    var j = n.job || {}, bad = n.status === 'failed' || j.status === 'failed';
+    return '<div class="edrow" style="cursor:default"><span class="edth">' + (bad ? '❌' : '⏳') + '</span><span class="edtx"><b>' + esc(n.title) + '</b><small>' + esc(n.at + ' · ' + n.clips + ' clip' + (n.clips > 1 ? 's' : '') + (n.wish ? ' · “' + edCut(n.wish, 90) + '”' : '') + (n.music_choice && n.music_choice !== 'auto' ? ' · ' + edMusicLabel(n.music_choice) : '')) + '</small>' +
+      (bad ? '❌ Stopped: ' + esc(j.error || 'unknown reason') : n.status === 'uploading' ? '⚠️ Upload not finished' : '⏳ Editing… ' + (j.minutes != null ? '(asked ' + esc(j.minutes) + ' min ago) ' : '') + 'the 3 versions show here and in Telegram.') + '</span></div>'; }).join('') + '</div>';
+  if (!vids.length) return h + (nws.length ? '' : '<div class="card st"><div class="h2">No video yet</div><div class="muted">Start a new edit with your clips, or approve a plan in the Coach tab.</div><button class="sgo pri" data-edview="new">＋ New edit</button></div>');
+  [['check', 'To check'], ['sent', 'Sent to posting']].forEach(function(g){ var L = vids.filter(function(v){ return edState(v)[2] === g[0]; }); if (L.length) h += '<div class="edsec">' + g[1] + ' · ' + L.length + '</div><div class="edlist">' + L.map(row).join('') + '</div>'; });
+  return h;
+}
+function edVideoPage(v, d){
+  var working = edBusy(v), job = v.job || {}, st = edState(v), h = '';
+  var vs = v.versions && v.versions.length ? v.versions : [{ label: v.chosen || 'A', video_url: v.video_url, seconds: v.seconds, idea: '' }];
+  var x = vs.filter(function(q){ return q.label === ED.lab; })[0] || vs.filter(function(q){ return q.label === v.chosen; })[0] || vs[0], used = x.label === v.chosen, key = v.edit_id + ':' + x.label, rv = x.review;
+  h += '<div class="edhead"><button class="edback" data-edvid="">‹ Videos</button><h2>' + esc(v.title) + '</h2></div>';
+  h += '<div class="edpage"><div class="edleft">';
+  if (vs.length > 1) h += '<div class="edlabs">' + vs.map(function(q){ return '<button class="' + (q.label === x.label ? 'on' : '') + '" data-edlab="' + esc(q.label) + '" aria-pressed="' + (q.label === x.label) + '">' + esc(q.label) + (q.own_idea ? ' 💡' : '') + '<small>' + (q.label === v.chosen ? '✅ in use' : !q.video_url ? 'not made' : q.review && q.review.overall != null ? esc(q.review.overall) + '/10' : '&nbsp;') + '</small></button>'; }).join('') + '</div>';
+  h += '<div class="edstage">' + (x.video_url ? '<video id="edplay" controls playsinline preload="metadata" src="' + esc(x.video_url) + '#t=0.1"></video>' : '<div class="edx">Not made<br><span class="muted">' + esc(String(x.error || '').slice(0, 80)) + '</span></div>') + '</div>' +
+    '<div class="edmeta">' + esc([x.seconds ? Math.round(x.seconds * 10) / 10 + ' s' : '', EDSRC[x.music] || x.music || '', rv && rv.overall != null ? '⭐ ' + rv.overall + '/10' : ''].filter(Boolean).join(' · ')) + '</div></div><div class="edright">';
+  // what needs you comes first, then the two things you do with a video
+  if (working) h += '<div class="stw">⏳ Working on your change: “' + esc(job.change || '') + '” (asked ' + esc(job.minutes) + ' min ago). The new version shows here and in Telegram.</div>';
+  else if (job.status === 'failed') h += '<div class="stw">❌ The last edit stopped: ' + esc(job.error || 'unknown reason') + '</div>';
+  var open = edQuestions({ edit_id: v.edit_id, chosen: v.chosen, questions: (v.questions || []).map(function(q, i){ return Object.assign({}, q, { id: q.id != null ? q.id : i }); }).filter(function(q){ return !q.answer; }) });
+  h += open + '<div class="card st"><div class="hrow"><div class="h2">Version ' + esc(x.label) + (x.own_idea ? ' · 💡 the Brain\'s own idea' : '') + '</div>' + pill(st[0], st[1]) + '</div>';
+  if (x.idea) h += '<div class="muted">' + esc(x.idea) + '</div>';
+  if (x.video_url && !used) h += '<button class="sgo pri" data-edpick="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '"' + (working ? ' disabled' : '') + '>✅ Use ' + esc(x.label) + '</button>';
+  else if (used) h += edPosting(v, d, working);
+  if (x.video_url) h += '<button class="sgo" data-edopen="' + esc(key) + '"' + (working ? ' disabled' : '') + '>✏️ Change ' + esc(x.label) + (ED.open === key ? ' ▲' : '') + '</button>';
+  if (ED.open === key) h += '<div class="edbox"><textarea id="edtxt" maxlength="300" rows="3" placeholder="What should change? For example: open on the car turning, keep the engine sound, text in French">' + esc(ED.draft) + '</textarea>' +
+    '<div class="edchips" style="margin-top:8px">' + EDCHIPS.map(function(c){ return '<button class="edchip" data-edchip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
+    '<details' + (ED.chgMusic ? ' open' : '') + '><summary class="muted">🎵 Other music (the whole version is cut again to match it)</summary>' + edMusicChips(ED.chgMusic || '', 'data-edchgmusic') + '</details>' +
+    '<button class="sgo pri" data-edsend="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '">Send to the Brain · about $0.20–0.40</button></div>';
+  h += '</div>';
+  if (!used && v.posting) h += edPosting(v, d, working);
+  // everything else is closed until you want it
+  var ask = '';
+  if (v.new_edit && v.wish && !v.change) ask += '<div class="muted">✍️ You asked: “' + esc(v.wish) + '”</div>';
+  if (v.change) ask += '<div class="muted">✏️ Made from your change: “' + esc(v.change) + '”</div>';
+  if (v.reference) ask += '<div class="muted">🎞 Like your reference' + (v.reference.summary ? ': ' + esc(v.reference.summary) : ' (' + esc(v.reference.name || '') + ')') + '</div>';
+  if (v.template) ask += '<div class="muted">⭐ Template: ' + esc(v.template) + '</div>';
+  if (v.music_choice && v.music_choice !== 'auto') ask += '<div class="muted">🎵 Music you chose: ' + esc(edMusicLabel(v.music_choice)) + '</div>';
+  if (v.voice_script && v.voice_script.length) ask += '<div class="muted">🎤 Read in the owner\'s voice: ' + v.voice_script.map(function(l){ return '“' + esc(l) + '”'; }).join(' ') + '</div>';
+  if (v.trend_song && v.trend_song.title) ask += '<div class="muted">🔥 Inspired by: ' + esc(v.trend_song.title + ' — ' + (v.trend_song.artist || '')) + (v.trend_song.rank ? ' (#' + esc(v.trend_song.rank) + ' on TikTok)' : '') + '. A new song in its style; the real one is not in the video.' +
+    (v.trend_song.tiktok ? ' <button class="edchip" data-mulink="' + esc(v.trend_song.tiktok) + '">Listen ›</button>' : '') + '</div>';
+  ask += edQuestions({ edit_id: v.edit_id, questions: (v.questions || []).filter(function(q){ return q.answer; }) });
+  h += edMore(v, 'ask', '✍️ What you asked', ask);
+  var HS = { teaser: '🪝 teaser first', question: '🪝 question on screen', mid_action: '🪝 starts mid-action', punch: '🪝 zoom punch', as_found: '🪝 strongest moment first' }, rev = '';
+  var tags = [HS[x.hook_style] || '', rv && rv.overall != null ? '⭐ ' + rv.overall + '/10' + (x.fixed ? ' before the fix' : '') : '', x.fixed ? '🔧 fixed after the self-review' : '', x.drop_on_reveal ? 'drop on reveal' : ''].filter(Boolean);
+  if (tags.length) rev += '<div class="muted">' + esc(tags.join(' · ')) + '</div>';
+  if (rv && rv.verdict) rev += '<div class="muted">👀 ' + esc(rv.verdict) + '</div>';
+  if (rv && (rv.problems || []).length) rev += '<div class="stt" style="margin-top:6px">' + (x.fixed ? 'What the review found (fixed)' : 'What the review found') + '</div>' + rv.problems.map(function(p){ return '<div class="edprob">' + (p.at != null ? esc(p.at) + ' s: ' : '') + esc(p.what) + (p.fix ? ' → ' + esc(p.fix) : '') + '</div>'; }).join('');
+  if (x.fixed && x.fixed.before_url) rev += '<div class="muted"><a href="' + esc(x.fixed.before_url) + '" target="_blank" rel="noopener">See ' + esc(x.label) + ' before the fix</a></div>';
+  h += edMore(v, 'rev', '⭐ Review of version ' + esc(x.label), rev);
+  h += edMore(v, 'why', '🎬 Why it was edited this way', edThink(v) + '<div class="muted" style="margin-top:8px">' + esc('Version ' + v.version + ' · ' + v.made_txt + ' · ' + (v.versions_made > 1 ? v.versions_made + ' versions so far' : 'first version') + (v.brain_ok ? ' · made by the Brain' : ' · made without the Brain')) + '</div>');
+  return h + '</div></div>';
+}
+function edMore(v, k, title, body){ var id = edKey(v) + ':' + k; return body ? '<details class="edmore" data-edmore="' + esc(id) + '"' + ((ED.more || {})[id] ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>' : ''; }
+document.addEventListener('toggle', function(e){ var t = e.target; if (t && t.getAttribute && t.getAttribute('data-edmore')) { ED.more = ED.more || {}; ED.more[t.getAttribute('data-edmore')] = t.open; } }, true);   // stays open when the page refreshes itself
+function edLearnedCard(d){
+  var fb = d.feedback || [], ls = d.lessons || [], SC = { kind: 'this kind of video', client: 'all your videos' }, h = '';
   if (fb.length || ls.length) h += '<div class="card st"><div class="h2">🧠 What the Brain has learned from you</div><div class="muted">Tastes, not rules: before each video the Brain decides which ones fit and says why. A change that was only about one video is never reused. Nothing to do here.</div>' +
     ls.map(function(l){ var n = Math.max(0, Math.min(5, Math.round(Number(l.strength) || 0))); return '<div class="sts">' + '●●●●●'.slice(0, n) + '○○○○○'.slice(0, 5 - n) + ' ' + esc(l.lesson) + ' <span class="muted">(' + esc((l.kind ? String(l.kind).replace('_', ' ') + ' videos' : SC[l.scope] || l.scope) + (l.seen > 1 ? ' · seen ' + l.seen + ' times' : '')) + ')</span></div>'; }).join('') +
-    (fb.length ? '<div class="muted" style="margin-top:8px">Your recent picks, changes and answers:</div>' : '') +
-    fb.map(function(f){ return '<div class="sts">' + esc(f.at) + ' · ' + (f.kind === 'pick' ? '✅ picked ' + esc(f.label) : f.kind === 'answer' ? '❓ ' + esc(f.question || '') + ' → “' + esc(f.text || '') + '”' : '✏️ ' + esc(f.label) + ': “' + esc(f.text || '') + '”') + '</div>'; }).join('') + '</div>';
-  if (edWorking(d)) edPollLater(slug);
-  return h + edLinkCard(d.link_test);
+    (fb.length ? '<details><summary class="muted">Your recent picks, changes and answers · ' + fb.length + '</summary>' +
+    fb.map(function(f){ return '<div class="sts">' + esc(f.at) + ' · ' + (f.kind === 'pick' ? '✅ picked ' + esc(f.label) : f.kind === 'answer' ? '❓ ' + esc(f.question || '') + ' → “' + esc(f.text || '') + '”' : '✏️ ' + esc(f.label) + ': “' + esc(f.text || '') + '”') + '</div>'; }).join('') + '</details>' : '') + '</div>';
+  return h;
 }
 function stCoach(r){
   if (!ST.pick) {
@@ -3230,6 +3303,7 @@ function stHead(name, n, tone){ return '<div class="hrow"><div class="h2">' + es
 function stBy(list){ var m = {}; (list || []).forEach(function(x){ m[x.slug] = x; }); return m; }
 function stDraw(){
   var r = ST.r; if (!r) return;
+  $('main').classList.toggle('edwide', ST.tab === 'editor' && !!ST.pick);   // the Editor uses the width of a computer screen
   var ad = r.admin || {}, allCl = ad.clients || [], h = '<div class="sref"><span class="muted">Updated ' + esc(r.at || '') + '</span><button id="stref">↻ Refresh</button></div>';
   // Studio step 1: the client picker ("All clients" = every card, as before)
   var names = (r.clients || []).map(function(x){ return [x.slug, x.name + (x.active ? '' : ' (paused)')]; });
