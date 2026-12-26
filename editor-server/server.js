@@ -217,6 +217,12 @@ const server = http.createServer(async (req, res) => {
       const r = await clips.frames(body);
       return send(res, r.code, r.body);
     }
+    if (req.method === 'POST' && url.pathname === '/clips/moments') {   // R6 (doc 276): the pictures for "Swap" in the Editor
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await clips.moments(body);
+      return send(res, r.code, r.body);
+    }
     if (req.method === 'POST' && url.pathname === '/clips/analyze') {
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });

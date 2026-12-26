@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const clips = require('./clips.js');
 const LIB = require('./library.js');   // R5 (doc 274): every transition, look, light and shot effect
 
 const WORK = process.env.EDITOR_WORK || '/opt/editor/work';
@@ -15,8 +16,8 @@ const ID_RE = /^[A-Za-z0-9_-]{6,80}$/;
 const HDR_TRC = new Set(['arib-std-b67', 'smpte2084']);
 
 const jobs = new Map();
-const queue = [];
-let busy = false;
+const queue = [], quickQueue = [];   // R6 (doc 276): a one-shot change has its own lane, so it never waits behind a whole edit
+let busy = false, quickBusy = false;
 
 const PYBIN = () => path.join(process.env.EDITOR_VENV || '/opt/editor/venv', 'bin/python');
 const jobDir = (id) => path.join(WORK, 'jobs', id);
@@ -47,6 +48,7 @@ function view(j) {
     seconds: j.seconds ?? null,
     bytes: j.bytes ?? null,
     lit: j.lit ?? null,
+    kept: j.kept ?? null,
     video_url: j.state === 'done' ? (j.publicUrl || null) : null,
     created: j.created,
     finished: j.finished || null,
@@ -75,7 +77,7 @@ function validate(b) {
   if (!Array.isArray(c.scenes) || !c.scenes.length || c.scenes.length > 50) errs.push('compose.scenes: 1-50');
   let total = 0;
   (c.scenes || []).forEach((s, i) => {
-    if (!isHttps(s && s.source)) errs.push(`scene ${i + 1}: source must be an https link`);
+    if (!isHttps(s && s.source) && !(s && s.source === undefined && s.piece && ID_RE.test(String(s.piece.job || '')))) errs.push(`scene ${i + 1}: source must be an https link`);
     const d = Number(s && s.duration);
     if (!(d > 0 && d <= 240)) errs.push(`scene ${i + 1}: duration 0-240`);
     total += d || 0;
@@ -124,8 +126,8 @@ function submit(body) {
   };
   jobs.set(id, j);
   persist(j);
-  queue.push(j);
-  pump();
+  (j.compose.quick ? quickQueue : queue).push(j);
+  pump(!!j.compose.quick);
   return { code: 202, body: view(j) };
 }
 
@@ -142,11 +144,11 @@ function getJob(id) {
   } catch { return null; }
 }
 
-async function pump() {
-  if (busy) return;
-  const j = queue.shift();
+async function pump(quick) {
+  if (quick ? quickBusy : busy) return;
+  const j = (quick ? quickQueue : queue).shift();
   if (!j) return;
-  busy = true;
+  if (quick) quickBusy = true; else busy = true;
   const t0 = Date.now();
   j.state = 'running';
   try {
@@ -161,8 +163,20 @@ async function pump() {
   j.finished = new Date().toISOString();
   persist(j);
   try { fs.rmSync(path.join(jobDir(j.id), 'src'), { recursive: true, force: true }); } catch {}
-  busy = false;
-  setImmediate(pump);
+  if (quick) quickBusy = false; else busy = false;
+  tidyJobs();
+  setImmediate(() => pump(quick));
+}
+// R6: finished shots are kept 30 days, so one shot can be changed without making the others again; then the folder goes
+function tidyJobs() {
+  try { const dir = path.join(WORK, 'jobs'); for (const f of fs.readdirSync(dir)) { if (!ID_RE.test(f)) continue; const j = jobs.get(f); if (j && (j.state === 'queued' || j.state === 'running')) continue;
+    if (Date.now() - fs.statSync(path.join(dir, f, 'job.json')).mtimeMs > 30 * 86400000) { fs.rmSync(path.join(dir, f), { recursive: true, force: true }); jobs.delete(f); } } } catch {}
+}
+// a finished shot of an earlier video of this server ({job, n}), or null
+function pieceOf(ref) {
+  if (!ref || !ID_RE.test(String(ref.job || '')) || !Number.isInteger(ref.n) || ref.n < 0 || ref.n > 59) return null;
+  const f = path.join(jobDir(ref.job), `piece${String(ref.n).padStart(2, '0')}.mp4`);
+  try { return fs.statSync(f).size > 1000 ? f : null; } catch { return null; }
 }
 
 // ---------------------------------------------------------------- fonts (S4d; T2 doc 241: + serif, sans)
@@ -261,6 +275,7 @@ function cropPlan(z, info, W, H, path_) {
   if (box && z.part === 'face') want = 0.34 / Math.max(0.02, bh);   // the face fills about a third of the height, like a filmed close-up
   else if (box && z.part === 'detail') want = Math.max(1.8, Math.min(0.8 / Math.max(0.02, bw), 0.4 / Math.max(0.02, bh)));
   else if (!box && z.part === 'detail') want = 1.35;   // the part was not found: stay careful
+  if (z.exact) want = Number(z.amount) || 1.5;   // R6 (doc 276): the owner chose how close
   const Z = Math.max(1.15, Math.min(most, want)), zw = Math.round((W * Z) / 2) * 2, zh = Math.round((H * Z) / 2) * 2;
   const ox = (sw * f0 - W) / 2, oy = (sh * f0 - H) / 2, high = z.part === 'detail' ? 0.5 : z.part === 'body' ? 0.3 : 0.42;   // where the part sits in the frame
   const X = (cx) => `(((${cx})*${round(sw * f0, 2)}-${round(ox, 2)})*${round(Z, 4)}-${W / 2})`, Y = (cy) => `(((${cy})*${round(sh * f0, 2)}-${round(oy, 2)})*${round(Z, 4)}-${round(H * high, 1)})`;
@@ -612,7 +627,14 @@ async function processJob(j) {
   // 1. download every distinct file once
   setStep(j, 'downloading', 2);
   const files = new Map();
-  const want = [...scenes.map((s) => s.source), ...scenes.filter((s) => s.split && s.split.source).map((s) => s.split.source)];
+  // R6 (doc 276): shots that did not change are taken as they are; a changed shot without its raw clip is made from its own finished shot
+  scenes.forEach((s, k) => { const f = s.keep === true && pieceOf(s.piece); if (f) { s._keep = f; return; }
+    if (!s.source) { const g = pieceOf(s.piece); if (!g) throw new Error(`shot ${k + 1}: its clip is not kept any more`); s.source = 'piece:' + s.piece.job + ':' + s.piece.n; s._file = g; } });
+  j.kept = scenes.filter((s) => s._keep).length;
+  for (const s of scenes) if (s._file && !files.has(s.source)) files.set(s.source, { file: s._file, info: await probe(s._file) });
+  const want = [...scenes.filter((s) => !s._keep).map((s) => s.source), ...scenes.filter((s) => !s._keep && s.split && s.split.source).map((s) => s.split.source)];
+  const oldAudio = c.audio_from && ID_RE.test(String(c.audio_from.job || '')) && fs.existsSync(path.join(jobDir(c.audio_from.job), 'final.mp4')) ? path.join(jobDir(c.audio_from.job), 'final.mp4') : null;   // same length, same sound: the sound of the earlier video
+  if (c.audio_from && !oldAudio) throw new Error('the sound of the earlier video is not kept any more');
   if (c.music) want.push(c.music.audioUrl);
   if (c.voiceover) want.push(c.voiceover.audioUrl);   // 🎤 doc 254
   const sfx = [];
@@ -624,6 +646,7 @@ async function processJob(j) {
   for (const url of want) {
     if (files.has(url)) continue;
     const file = path.join(src, 'f' + n++);
+    if (c.quick) { const kept = await clips.keep(url).catch((e) => { throw new Error(`download ${n} failed: ${e.message}`); }); files.set(url, { file: kept, info: await probe(kept) }); continue; }   // the raw clip stays a day on the server: the next change is faster
     await download(url, file).catch((e) => { throw new Error(`download ${n} failed: ${e.message}`); });
     files.set(url, { file, info: await probe(file) });
     setStep(j, 'downloading', 2 + Math.round((18 * files.size) / new Set(want).size));
@@ -633,7 +656,7 @@ async function processJob(j) {
   let lights = null;
   if (c.light === true) {
     const at = [], spec = { dir, scenes: [] };
-    scenes.forEach((s, k) => { const f = files.get(s.source); if (s.type === 'image' || s.split || !f.info.duration) return; const sp0 = Math.max(0.25, Math.min(4, Number(s.speed) || 1));
+    scenes.forEach((s, k) => { if (s._keep || s._file) return; const f = files.get(s.source); if (s.type === 'image' || s.split || !f.info.duration) return; const sp0 = Math.max(0.25, Math.min(4, Number(s.speed) || 1));
       at.push(k); spec.scenes.push({ file: f.file, start: Number(s.startFromSeconds) || 0, dur: round(s.duration * sp0, 3), pre: f.info.trc && HDR_TRC.has(f.info.trc) ? hdrFilter(f.info.trc) : null, box: s.light && isBox(s.light.box) ? s.light.box : null, at: Number(s.light && s.light.box_at) || 0, who: String((s.light && s.light.who) || '') }); });
     if (at.length) { const sf = path.join(dir, 'light.json'); fs.writeFileSync(sf, JSON.stringify(spec));
       try { const r = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'clips.py'), '--light', sf], 600000)).trim().split('\n').pop()); if (r.ok) { lights = {}; r.scenes.forEach((o, i) => { if (o.cube && fs.existsSync(o.cube)) lights[at[i]] = o; }); } }
@@ -646,6 +669,14 @@ async function processJob(j) {
   let sceneAt = 0;
   for (let k = 0; k < scenes.length; k++) {
     const s = scenes[k];
+    if (s._keep) {   // R6: this shot did not change
+      const o = path.join(dir, `piece${String(k).padStart(2, '0')}.mp4`), pi = await probe(s._keep), d0 = round(s.duration, 3);
+      if (Math.abs((pi.duration || 0) - d0) > 0.12) throw new Error(`shot ${k + 1}: the kept shot is ${round(pi.duration || 0, 2)} s, ${d0} s expected`);
+      try { fs.linkSync(s._keep, o); } catch { fs.copyFileSync(s._keep, o); }
+      if (s.pointer && isBox(s.pointer.box) && s.pointer.sw && s.pointer.sh) { const r = boxRect(s.pointer.box, Number(s.pointer.sw), Number(s.pointer.sh), W, H, s.layout), pa = Math.max(0, Number(s.pointer.at) || 0.2);
+        pointers.push(Object.assign(r, { a: sceneAt + pa, b: sceneAt + Math.min(d0, pa + Math.max(0.6, Number(s.pointer.duration) || 1.5)), kind: ['circle', 'arrow', 'both'].includes(s.pointer.kind) ? s.pointer.kind : 'circle', color: s.pointer.color })); }
+      sceneAt += d0; pieces.push(o); setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length)); continue;
+    }
     let { file, info } = files.get(s.source);
     const d = round(s.duration, 3);
     const tin = transitionOf(s, d);
@@ -885,6 +916,7 @@ async function processJob(j) {
   let assF = null;
   if (assEv.length) { const af = path.join(dir, 'subs.ass'); fs.writeFileSync(af, assFile(W, H, assEv)); assF = `ass=filename=${af}:fontsdir=${path.join(WORK, 'fonts')}`; }
   const vchain = [...matchF, ...gradeFx(c.fx, total, W, H, j.warnings), ...draws, ...(assF ? [assF] : [])];   // T4: the look and beat effects go under the text and logo
+  if (oldAudio) { c.music = null; c.voiceover = null; sfx.length = 0; }
   const mix = ['[0:a]anull[a0]'];
   const mixIn = ['[a0]'];
   let idx = 1;
@@ -950,12 +982,14 @@ async function processJob(j) {
     fc.push(`[0:v]${vchain.length ? vchain.join(',') : 'null'}[vt]`, `[vt][lg]overlay=x='${x}':y='${y}':eval=frame:shortest=1${en},format=yuv420p[v]`);
     logoV = true;
   } else if (vchain.length) fc.push(`[0:v]${vchain.join(',')},format=yuv420p[v]`);
-  fc.push(...mix);
-  fc.push(`${mixIn.join('')}${mixIn.length > 1 ? `amix=inputs=${mixIn.length}:duration=first:normalize=0,` : ''}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`);
+  let oldIdx = -1;
+  if (oldAudio) { oldIdx = idx++; inputs.push('-i', oldAudio); const oi = await probe(oldAudio), cut = (oi.duration || total) > total + 0.05; fc.push(`[${oldIdx}:a]${cut ? `atrim=duration=${total},afade=t=out:st=${round(Math.max(0, total - 0.6), 2)}:d=0.6` : 'anull'},apad=whole_dur=${total}[a]`); }
+  else fc.push(...mix);
+  if (!oldAudio) fc.push(`${mixIn.join('')}${mixIn.length > 1 ? `amix=inputs=${mixIn.length}:duration=first:normalize=0,` : ''}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`);
   const final = path.join(dir, 'final.mp4');
   const finish = (graph) => run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', ...inputs, '-filter_complex', graph,
     '-map', vchain.length || logoV ? '[v]' : '0:v', '-map', '[a]',
-    ...(vchain.length || logoV ? ['-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']),
+    ...(vchain.length || logoV ? ['-c:v', 'libx264', '-preset', c.quick ? 'veryfast' : 'medium', '-crf', c.quick ? '19' : '20', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']),
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-t', String(total), '-movflags', '+faststart', final], 1200000);
   try { await finish(fc.join(';')); }
   catch (e0) { let e = e0;
@@ -968,7 +1002,7 @@ async function processJob(j) {
     }
   }
   // loudness: one quick correction so every video lands near -14 LUFS (TikTok/Reels level)
-  const meas = await measureLufs(final);
+  const meas = oldAudio ? null : await measureLufs(final);
   if (meas !== null && Math.abs(meas + 14) > 0.7) {
     const fixed = path.join(dir, 'final2.mp4');
     const gain = round(Math.max(-20, Math.min(20, -14 - meas)), 2);

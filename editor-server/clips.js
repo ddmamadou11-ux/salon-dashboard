@@ -29,7 +29,9 @@ function analyze(body) {
 }
 
 function tidy() {   // remove downloaded clips older than 2 hours
-  try { for (const f of fs.readdirSync(DIR)) { if (!f.endsWith('.video')) continue; const p = path.join(DIR, f);
+  try { for (const f of fs.readdirSync(DIR)) { const p = path.join(DIR, f);
+    if (f.endsWith('.kept')) { if (Date.now() - fs.statSync(p).mtimeMs > 24 * 3600 * 1000) fs.unlinkSync(p); continue; }
+    if (!f.endsWith('.video')) continue;
     if (Date.now() - fs.statSync(p).mtimeMs > 2 * 3600 * 1000) fs.unlinkSync(p); } } catch {}
 }
 
@@ -82,4 +84,42 @@ async function one(body) {
   return { code: 200, body: out };
 }
 
-module.exports = { analyze, frames: (b) => { const job = chain.then(() => frames(b), () => frames(b)); chain = job.catch(() => {}); return job; } };
+// R6 (doc 276): a raw clip kept one day under its own address (a signed link changes every time, the file does not), for one-shot changes
+const keeping = new Map();
+function keep(url) {
+  const id = /\/storage\/v1\/object\/sign\//.test(url) ? url.split('?')[0] : url;
+  if (keeping.has(id)) return keeping.get(id);
+  const p = (async () => { fs.mkdirSync(DIR, { recursive: true }); tidy();
+    const file = path.join(DIR, 'k' + crypto.createHash('sha1').update(id).digest('hex').slice(0, 24) + '.kept');
+    if (fs.existsSync(file) && fs.statSync(file).size > 1000) { fs.utimesSync(file, new Date(), new Date()); return file; }
+    const dl = await run('curl', ['-fsSL', '--retry', '3', '--max-time', '900', '--max-filesize', '1073741824', '-o', file + '.part', url], 930000);
+    if (!dl.ok) { try { fs.unlinkSync(file + '.part'); } catch {} throw new Error(/403|400|410|404|expire/i.test(dl.err) ? 'the clip is not in the storage any more' : dl.err.slice(0, 120)); }
+    fs.renameSync(file + '.part', file); return file; })();
+  keeping.set(id, p); p.then(() => keeping.delete(id), () => keeping.delete(id)); return p;
+}
+const okUrl = (u) => /^https:\/\/\S+$/.test(String(u || '')) || (process.env.EDITOR_ALLOW_HTTP === '1' && /^http:\/\/127\.0\.0\.1:\S+$/.test(String(u || '')));   // http: local tests only
+// one picture with a small still of every moment the camera filmed (6 a row), put into the storage: the page cuts it up to show "Swap"
+async function moments(body) {
+  const list = (Array.isArray(body && body.moments) ? body.moments : []).slice(0, 72), CW = 144, CH = 256, COLS = 6;
+  if (!list.length || !okUrl(body.put_url)) return { code: 400, body: { ok: false, error: 'moments: a list of {id, url, t}, and put_url' } };
+  const dir = path.join(DIR, 'm' + crypto.randomBytes(6).toString('hex')); fs.mkdirSync(dir, { recursive: true });
+  try {
+    const ids = [], bad = {};
+    for (const m of list) {
+      if (!okUrl(m && m.url) || bad[m.url]) continue;
+      let f; try { f = await keep(m.url); } catch (e) { bad[m.url] = String(e.message).slice(0, 100); continue; }
+      const jpg = path.join(dir, String(ids.length).padStart(3, '0') + '.jpg');
+      const r = await run('ffmpeg', ['-v', 'error', '-y', '-ss', String(Math.max(0, Number(m.t) || 0)), '-i', f, '-frames:v', '1', '-vf', `scale=${CW}:${CH}:force_original_aspect_ratio=increase,crop=${CW}:${CH}`, '-q:v', '3', jpg], 60000);
+      if (r.ok && fs.existsSync(jpg)) ids.push(String(m.id).slice(0, 8));
+    }
+    if (!ids.length) return { code: 200, body: { ok: false, error: Object.values(bad)[0] || 'no picture could be made' } };
+    const sheet = path.join(dir, 'sheet.jpg'), rows = Math.ceil(ids.length / COLS);
+    const t = await run('ffmpeg', ['-v', 'error', '-y', '-framerate', '1', '-i', path.join(dir, '%03d.jpg'), '-vf', `tile=${COLS}x${rows}`, '-frames:v', '1', '-q:v', '6', sheet], 60000);
+    if (!t.ok) return { code: 200, body: { ok: false, error: t.err.slice(0, 160) } };
+    const up = await run('curl', ['-fsS', '--retry', '2', '--max-time', '120', '-X', 'PUT', '-H', 'Content-Type: image/jpeg', '-H', 'x-upsert: true', '--data-binary', '@' + sheet, body.put_url], 130000);
+    if (!up.ok) return { code: 200, body: { ok: false, error: 'the pictures could not be saved: ' + up.err.slice(0, 120) } };
+    return { code: 200, body: { ok: true, ids, cols: COLS, rows, missing: Object.keys(bad).length } };
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
+}
+
+module.exports = { keep, moments, analyze, frames: (b) => { const job = chain.then(() => frames(b), () => frames(b)); chain = job.catch(() => {}); return job; } };
