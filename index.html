@@ -229,6 +229,26 @@ a{color:var(--blue)}
 .sref{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}
 .sref button{border:0;background:none;font-weight:700;font-size:16px;color:var(--ink,#1d1b18);cursor:pointer;min-height:44px}
 /* ✂️ Editor window (R6, doc 275): 4 parts, one video at a time */
+/* ✂️ one shot at a time (R6, doc 276) */
+.shstrip{display:flex;align-items:center;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
+.sh{position:relative;flex:none;height:80px;border:3px solid transparent;border-radius:11px;padding:0;background:#cfc8bc center/cover border-box;overflow:hidden;cursor:pointer}
+.sh b{position:absolute;left:3px;top:3px;background:rgba(0,0,0,.68);color:#fff;font-size:12px;border-radius:6px;padding:0 5px;line-height:17px}
+.sh i{position:absolute;right:3px;bottom:3px;background:var(--blue,#0B5FA5);color:#fff;font-size:11px;font-style:normal;border-radius:6px;padding:0 4px;font-weight:700}
+.sh.now{border-color:#8DB8EA}.sh.sel{border-color:var(--blue,#0B5FA5)}
+.shcut{flex:none;width:20px;height:46px;border:0;background:none;padding:0;color:var(--mute,#6E6860);font-size:16px;cursor:pointer}.shcut.has{color:var(--blue,#0B5FA5)}
+.shg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.shg button{min-height:66px;border:1px solid var(--line,#e2ddd5);border-radius:12px;background:var(--bg,#F6F3EE);font-size:14px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 2px;cursor:pointer}
+.shg button span{font-size:21px;line-height:1.2}.shg .on{border-color:var(--blue,#0B5FA5);box-shadow:inset 0 0 0 1px var(--blue,#0B5FA5)}.shg button:disabled{opacity:.42;cursor:default}
+.sho{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid var(--line,#e2ddd5)}.sho:empty{display:none}.sho .edchip{min-height:44px;font-size:15px;padding:6px 13px;font-weight:600}
+.sho.pics{flex-wrap:nowrap;overflow-x:auto}.shm{flex:none;width:72px;height:128px;border:0;border-radius:10px;cursor:pointer;background-color:#ddd;background-repeat:no-repeat;padding:0}.sho input{flex:1 1 180px;min-width:0;font:inherit;font-size:16px;border:2px solid var(--line,#e2ddd5);border-radius:12px;padding:9px;background:#fff}
+.sho .stt{flex-basis:100%;margin:2px 0 -2px}
+.shx{border:0;background:none;color:var(--blue,#0B5FA5);font-weight:700;font-size:16px;min-height:44px;cursor:pointer;padding:0 2px}
+.shbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--card,#fff);border-top:1px solid var(--line,#e2ddd5);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}.shbar div{max-width:560px;margin:0 auto;display:flex;gap:10px}.shbar .sgo{margin:0;min-height:52px}.shbar .sgo:first-child{width:auto;padding:0 16px;white-space:nowrap}
+.edstage{position:relative;isolation:isolate}.edstage video{transform-origin:50% 28%}.shpp{position:absolute;inset:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}.shpp span{width:62px;height:62px;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;font-size:25px;display:grid;place-items:center;padding-left:4px}.shpp.on span{opacity:0}
+.shtx{position:absolute;left:5%;right:5%;top:13%;text-align:center;color:#FFD400;font-weight:900;font-size:19px;line-height:1.1;text-transform:uppercase;text-shadow:0 0 2px #000,0 0 3px #000,0 2px 3px #000;pointer-events:none}.shtx.elegant,.shtx.clean{text-transform:none;color:#fff;font-weight:600;font-size:16px;top:38%;text-shadow:0 2px 5px rgba(0,0,0,.7)}.shtx.elegant{font-family:Georgia,serif}.shtx.clean{top:73%;font-size:13px}.shfx{position:absolute;inset:0;opacity:0;pointer-events:none;background:#fff}.shpic{position:absolute;inset:0;background:#000 no-repeat;pointer-events:none}
+.shnote{position:absolute;left:0;right:0;top:8px;text-align:center;pointer-events:none}.shnote span{background:rgba(0,0,0,.62);color:#fff;font-size:13px;border-radius:9px;padding:3px 9px}
+@media(max-width:999px){header.edone,main.edone .edtabs,main.edone .spick,main.edone .sref,main.edone .edlabs,main.edone .edrest,main.edone .edhead,main.edone .edmeta{display:none}main.edone{padding-top:8px;padding-bottom:96px}main.edone .edpage,main.edone .edleft{gap:8px;margin-top:0}main.edone .edstage{height:min(32vh,290px)}main.edone #shcard{padding:10px 12px;gap:8px}main.edone .shstrip{padding:2px 0 4px}main.edone .sh{height:68px}main.edone .shg{gap:6px}main.edone .shg button{min-height:52px;font-size:13px}main.edone .shg button span{font-size:18px}main.edone .sho{padding-top:8px;gap:6px}main.edone .sho .edchip{font-size:14px;padding:5px 9px}}
+main.shfix{padding-bottom:110px}
+@media(min-width:1000px){.edwide .shstrip{flex-wrap:wrap;overflow:visible;row-gap:8px}}
 .edres{display:grid;gap:14px}.edr{background:var(--card,#fff);border:1px solid var(--line,#e2ddd5);border-radius:18px;overflow:hidden;min-width:0;display:flex;flex-direction:column}
 .edr.top{border:2px solid var(--ink,#161514)}.edrv{position:relative;background:#12100e;height:330px;display:grid;place-items:center}.edr.top .edrv{height:390px}.edrv video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .edrv .edrb{position:absolute;left:10px;top:10px;z-index:1;pointer-events:none}.edrv .edrn{color:#fff;font-size:15px;text-align:center;padding:0 20px}
@@ -1104,7 +1124,7 @@ function stLeave(slug){ ST.on = false; $('main').classList.remove('edwide'); stS
 document.addEventListener('click', function(e){
   var t = e.target.closest('[data-stab]'); if (t) { e.stopPropagation(); ST.tab = t.getAttribute('data-stab'); stTabs(); stDraw(); window.scrollTo(0, 0); return; }
   var c = e.target.closest('[data-sclient]'); if (c) { e.stopPropagation(); stLeave(c.getAttribute('data-sclient')); return; }
-  if (e.target.closest('#stref')) { e.stopPropagation(); ST.g = {}; ST.cp = {}; ST.cc = {}; ST.cppoll = {}; MU.d = {}; ED.d = {}; stLoad(); if ((ST.tab === 'growth' || ST.tab === 'coach' || ST.tab === 'music' || ST.tab === 'editor') && ST.pick) stDraw(); return; }
+  if (e.target.closest('#stref')) { e.stopPropagation(); ED.se = null; ST.g = {}; ST.cp = {}; ST.cc = {}; ST.cppoll = {}; MU.d = {}; ED.d = {}; stLoad(); if ((ST.tab === 'growth' || ST.tab === 'coach' || ST.tab === 'music' || ST.tab === 'editor') && ST.pick) stDraw(); return; }
   if (e.target.closest('[data-cpsave]')) { e.stopPropagation(); cpSave(e.target.closest('[data-cpsave]')); return; }
   var co = e.target.closest('[data-cpopen]'); if (co) { e.stopPropagation(); cpOpen(co.getAttribute('data-cpopen')); return; }
   var ct = e.target.closest('[data-cptoggle]'); if (ct) { e.stopPropagation(); var bx = $('sheet').querySelector('.cpchg'); if (bx) { bx.hidden = !bx.hidden; if (!bx.hidden) $('cpchg').focus(); } return; }
@@ -1112,9 +1132,10 @@ document.addEventListener('click', function(e){
   var r3b = e.target.closest('#r3d [data-r3], #r3d [data-r3n]'); if (r3b) { e.stopPropagation(); r3Click(r3b); return; }
   var cx = e.target.closest('[data-cc]'); if (cx) { e.stopPropagation(); ccAct(cx); return; }
   var mu = e.target.closest('[data-mu]'); if (mu) { e.stopPropagation(); muRun(mu); return; }
-  var evw = e.target.closest('[data-edview]'); if (evw) { e.stopPropagation(); ED.view = evw.getAttribute('data-edview'); ED.vid = ''; ED.lab = ''; ED.open = ''; stDraw(); window.scrollTo(0, 0); return; }
-  var evd = e.target.closest('[data-edvid]'); if (evd) { e.stopPropagation(); var back = !evd.getAttribute('data-edvid'); if (!back) ED.listY = window.scrollY || 0; ED.vid = evd.getAttribute('data-edvid'); ED.lab = ''; ED.open = ''; stDraw(); window.scrollTo(0, back ? ED.listY || 0 : 0); return; }
-  var elb = e.target.closest('[data-edlab]'); if (elb) { e.stopPropagation(); ED.lab = elb.getAttribute('data-edlab'); ED.open = ''; var yl = window.scrollY || 0; stDraw(); window.scrollTo(0, yl); return; }
+  var evw = e.target.closest('[data-edview]'); if (evw) { e.stopPropagation(); ED.se = null; ED.view = evw.getAttribute('data-edview'); ED.vid = ''; ED.lab = ''; ED.open = ''; stDraw(); window.scrollTo(0, 0); return; }
+  var evd = e.target.closest('[data-edvid]'); if (evd) { e.stopPropagation(); ED.se = null; var back = !evd.getAttribute('data-edvid'); if (!back) ED.listY = window.scrollY || 0; ED.vid = evd.getAttribute('data-edvid'); ED.lab = ''; ED.open = ''; stDraw(); window.scrollTo(0, back ? ED.listY || 0 : 0); return; }
+  var esh = e.target.closest('[data-sh]'); if (esh) { e.stopPropagation(); if (!esh.disabled) shTap(esh); return; }
+  var elb = e.target.closest('[data-edlab]'); if (elb) { e.stopPropagation(); if (ED.se && shCount(ED.se)) { stToast('Make or undo your changes first.', true); return; } ED.se = null; ED.lab = elb.getAttribute('data-edlab'); ED.open = ''; var yl = window.scrollY || 0; stDraw(); window.scrollTo(0, yl); return; }
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
   var eq = e.target.closest('[data-edpost]'); if (eq) { e.stopPropagation(); edSendPost(eq); return; }
   var elt = e.target.closest('[data-edlinktest]'); if (elt) { e.stopPropagation(); if (!elt.disabled) edLinkTest(elt); return; }
@@ -1484,22 +1505,24 @@ function edPost(body){
 }
 function edHere(slug){ return ST.on && ST.tab === 'editor' && ST.pick === slug; }
 function edRedraw(slug){ if (ED.picking) return; try { edBrandKeep(); } catch (e) {} if (edHere(slug)) {
-  var y = window.scrollY || 0, old = document.getElementById('edplay'), was = old && !old.paused; stDraw();
+  var y = window.scrollY || 0, old = document.getElementById('edplay'), foc = document.activeElement && document.activeElement.id === 'shtxt' ? document.getElementById('shtxt').value : null, was = old && !old.paused; stDraw();
   var nw = document.getElementById('edplay');   // the page refreshes itself while an edit is made: the video you watch keeps playing
   if (old && nw && old.getAttribute('src') === nw.getAttribute('src')) { nw.parentNode.replaceChild(old, nw); if (was) { var pr = old.play(); if (pr && pr.catch) pr.catch(function(){}); } }
+  var ft = foc != null && document.getElementById('shtxt'); if (ft) { ft.value = foc; ft.focus(); }
   window.scrollTo(0, y); } }
-function edWorking(d){ var lt = d.link_test; if (lt && (lt.status === 'queued' || lt.status === 'testing') && Number(lt.minutes) < 16) return true; return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
+function shJobs(d){ var S = d.shots || {}; return Object.keys(S).some(function(k){ var j = S[k].job; return j && (j.status === 'queued' || j.status === 'working'); }); }
+function edWorking(d){ if (shJobs(d)) return true; var lt = d.link_test; if (lt && (lt.status === 'queued' || lt.status === 'testing') && Number(lt.minutes) < 16) return true; return (d.videos || []).concat(d.new_edits || []).some(function(v){ return (v.job && (v.job.status === 'queued' || v.job.status === 'working')) || (v.posting && (v.posting.status === 'queued' || v.posting.status === 'copying')); }); }
 function edLoad(slug){
   if (ED.busy[slug]) return; ED.busy[slug] = true;
   edPost({ act: 'view', slug: slug }).then(function(r){
     ED.busy[slug] = false;
     ED.d[slug] = r && r.ok && r.data ? { at: Date.now(), d: r.data } : { at: Date.now(), err: (r && (r.hint || ERR[r.error] || r.msg)) || 'No connection right now.' };
-    edRedraw(slug); edPollLater(slug);
+    shDone(slug); edRedraw(slug); edPollLater(slug);
   });
 }
 function edPollLater(slug){   // while a change is being made: look again every 20 s
   var m = ED.d[slug]; if (!m || !m.d || !edWorking(m.d)) return;
-  clearTimeout(ED.t); ED.t = setTimeout(function(){ if (edHere(slug) && !ED.open) edLoad(slug); else edPollLater(slug); }, 20000);
+  clearTimeout(ED.t); ED.t = setTimeout(function(){ if (edHere(slug) && (!ED.open || shJobs((ED.d[slug] || {}).d || {}))) edLoad(slug); else edPollLater(slug); }, shJobs(m.d) ? 4000 : 20000);
 }
 function edAnswer(slug, r){
   ED.busy[slug] = false;
@@ -1909,11 +1932,11 @@ function stEditor(r){
       (r.clients || []).filter(function(x){ return x.active; }).map(function(x){ return '<button class="sgo" data-gpick="' + esc(x.slug) + '">' + esc(x.name) + ' ›</button>'; }).join('') + '</div>';
   }
   var slug = ST.pick, m = ED.d[slug];
-  if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open)) edLoad(slug);
+  if (!m || (!m.err && Date.now() - m.at > 120000 && !ED.open && !(ED.se && shCount(ED.se)))) edLoad(slug);
   if (!m) return '<div class="card st"><div class="empty">Loading the edits…</div></div>';
   if (m.err) return '<div class="card st"><div class="stw">Could not load the edits: ' + esc(m.err) + '</div><button class="sgo" data-edretry="' + esc(slug) + '">Try again</button></div>';
   var d = m.d; ED.vr = !!(d.voice && d.voice.ready); ED.vby = d.voice && d.voice.by || '';
-  if (ED.slug !== slug) { ED.slug = slug; ED.view = 'videos'; ED.vid = ''; ED.lab = ''; ED.open = ''; }   // another client: back to their videos
+  if (ED.slug !== slug) { ED.slug = slug; ED.se = null; ED.view = 'videos'; ED.vid = ''; ED.lab = ''; ED.open = ''; }   // another client: back to their videos
   if (edWorking(d)) edPollLater(slug);
   var view = ED.view || 'videos', up = !!edNew().up, bc = d.brand_card, dot = bc && !bc.saved;
   var T = [['videos', '🎬', 'Videos'], ['new', up ? '⬆️' : '＋', up ? 'Uploading' : 'New edit'], ['results', '📈', 'Results'], ['settings', '⚙️', 'Settings']];
@@ -1958,17 +1981,17 @@ function edVideoPage(v, d){
   h += '<div class="edhead"><button class="edback" data-edvid="">‹ Videos</button><h2>' + esc(v.title) + '</h2></div>';
   h += '<div class="edpage"><div class="edleft">';
   if (vs.length > 1) h += '<div class="edlabs">' + vs.map(function(q){ return '<button class="' + (q.label === x.label ? 'on' : '') + '" data-edlab="' + esc(q.label) + '" aria-pressed="' + (q.label === x.label) + '">' + esc(q.label) + (q.own_idea ? ' 💡' : '') + '<small>' + (q.label === v.chosen ? '✅ in use' : !q.video_url ? 'not made' : q.review && q.review.overall != null ? esc(q.review.overall) + '/10' : '&nbsp;') + '</small></button>'; }).join('') + '</div>';
-  h += '<div class="edstage">' + (x.video_url ? '<video id="edplay" controls playsinline preload="metadata" src="' + esc(x.video_url) + '#t=0.1"></video>' : '<div class="edx">Not made<br><span class="muted">' + esc(String(x.error || '').slice(0, 80)) + '</span></div>') + '</div>' +
+  h += '<div class="edstage">' + (x.video_url ? '<video id="edplay"' + (shOn(v, x) ? '' : ' controls') + ' playsinline preload="metadata" src="' + esc(x.video_url) + '#t=0.1"></video>' + shStage(v, x) : '<div class="edx">Not made<br><span class="muted">' + esc(String(x.error || '').slice(0, 80)) + '</span></div>') + '</div>' +
     '<div class="edmeta">' + esc([x.seconds ? Math.round(x.seconds * 10) / 10 + ' s' : '', EDSRC[x.music] || x.music || '', rv && rv.overall != null ? '⭐ ' + rv.overall + '/10' : ''].filter(Boolean).join(' · ')) + '</div></div><div class="edright">';
   // what needs you comes first, then the two things you do with a video
   if (working) h += '<div class="stw">⏳ Working on your change: “' + esc(job.change || '') + '” (asked ' + esc(job.minutes) + ' min ago). The new version shows here and in Telegram.</div>';
   else if (job.status === 'failed') h += '<div class="stw">❌ The last edit stopped: ' + esc(job.error || 'unknown reason') + '</div>';
   var open = edQuestions({ edit_id: v.edit_id, chosen: v.chosen, questions: (v.questions || []).map(function(q, i){ return Object.assign({}, q, { id: q.id != null ? q.id : i }); }).filter(function(q){ return !q.answer; }) });
-  h += open + '<div class="card st"><div class="hrow"><div class="h2">Version ' + esc(x.label) + (x.own_idea ? ' · 💡 the Brain\'s own idea' : '') + '</div>' + pill(st[0], st[1]) + '</div>';
+  h += open + shCard(v, x, d, working) + '<div class="edrest"><div class="card st"><div class="hrow"><div class="h2">Version ' + esc(x.label) + (x.own_idea ? ' · 💡 the Brain\'s own idea' : '') + '</div>' + pill(st[0], st[1]) + '</div>';
   if (x.idea) h += '<div class="muted">' + esc(x.idea) + '</div>';
   if (x.video_url && !used) h += '<button class="sgo pri" data-edpick="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '"' + (working ? ' disabled' : '') + '>✅ Use ' + esc(x.label) + '</button>';
   else if (used) h += edPosting(v, d, working);
-  if (x.video_url) h += '<button class="sgo" data-edopen="' + esc(key) + '"' + (working ? ' disabled' : '') + '>✏️ Change ' + esc(x.label) + (ED.open === key ? ' ▲' : '') + '</button>';
+  if (x.video_url) h += '<button class="sgo" data-edopen="' + esc(key) + '"' + (working ? ' disabled' : '') + '>✏️ Ask the Brain for a bigger change' + (ED.open === key ? ' ▲' : '') + '</button>';
   if (ED.open === key) h += '<div class="edbox"><textarea id="edtxt" maxlength="300" rows="3" placeholder="What should change? For example: open on the car turning, keep the engine sound, text in French">' + esc(ED.draft) + '</textarea>' +
     '<div class="edchips" style="margin-top:8px">' + EDCHIPS.map(function(c){ return '<button class="edchip" data-edchip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
     '<details' + (ED.chgMusic ? ' open' : '') + '><summary class="muted">🎵 Other music (the whole version is cut again to match it)</summary>' + edMusicChips(ED.chgMusic || '', 'data-edchgmusic') + '</details>' +
@@ -1995,8 +2018,131 @@ function edVideoPage(v, d){
   if (x.fixed && x.fixed.before_url) rev += '<div class="muted"><a href="' + esc(x.fixed.before_url) + '" target="_blank" rel="noopener">See ' + esc(x.label) + ' before the fix</a></div>';
   h += edMore(v, 'rev', '⭐ Review of version ' + esc(x.label), rev);
   h += edMore(v, 'why', '🎬 Why it was edited this way', edThink(v) + '<div class="muted" style="margin-top:8px">' + esc('Version ' + v.version + ' · ' + v.made_txt + ' · ' + (v.versions_made > 1 ? v.versions_made + ' versions so far' : 'first version') + (v.brain_ok ? ' · made by the Brain' : ' · made without the Brain')) + '</div>');
-  return h + '</div></div>';
+  return h + '</div></div></div>' + shBar(v, x);
 }
+// ---------- ✂️ change one shot (R6, doc 276): tap a shot, change it, see it at once; "Make it" makes only those shots again ----------
+var SHT = 'whip zoom_in flash fade blink zoom_blur circle slide spin glitch light_leak dissolve wipe_left wipe_right wipe_up wipe_down corner_wipe corner_wipe_2 push_left push_right push_up push_down cover_left cover_right cover_up cover_down reveal_left reveal_right reveal_up reveal_down soft_left soft_right soft_up soft_down diagonal diagonal_2 doors doors_close elevator elevator_close slices slices_right slices_up slices_down wind wind_right wind_up wind_down clock circle_close circle_black frame_black pixels squeeze squeeze_wide blur_slide grey_fade ghost fly_in sand diamond heart star blinds blinds_flat checker spiral zigzag ink burn brush ripple swirl melt tv_off flip whip_up blur rgb_split pink_flash red_flash gold_flash camera_shutter overexpose negative'.split(' ');
+var SHL = 'film_1999 bw warm golden cool punchy film noir silver sepia super8 vhs polaroid seventies eighties nineties y2k teal_orange cinema bleach matte faded pastel dreamy clean_white luxury sunset autumn tropical winter moonlight neon_night cyberpunk matrix cross_process pink_dream hdr comic'.split(' ');
+var SHI = 'soft_glow golden_sun spotlight studio lens_flare neon_sides light_sweep sunrise god_rays bokeh window_blinds candle party police paparazzi lightning rainbow underwater'.split(' ');
+var SHE = 'sharpen clean_picture mirror mosaic echo light_trails rgb_ghost tilt_shift fisheye sketch posterize thermal negative_shot old_tv'.split(' ');
+var SHNAME = { film_1999: '1999 black & white', bw: 'Black & white', y2k: '2000s', eighties: '80s', seventies: '70s', nineties: '90s', vhs: 'VHS', hdr: 'HDR', tv_off: 'TV off', rgb_split: 'RGB split', rgb_ghost: 'RGB ghost', clean_picture: 'Remove grain', old_tv: 'Old TV', negative_shot: 'Negative' };
+function shNice(k){ return SHNAME[k] || String(k).replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }).replace(/ (\d)$/, ' $1'); }
+// what the browser can show before the real one is made (close, not exact)
+var SHCSS = { film_1999: 'grayscale(1) contrast(1.12) brightness(1.04)', bw: 'grayscale(1) contrast(1.15)', noir: 'grayscale(1) contrast(1.35) brightness(.9)', silver: 'grayscale(1) brightness(1.12)', sepia: 'sepia(.8)', warm: 'sepia(.18) saturate(1.15)', golden: 'sepia(.32) saturate(1.3)', cool: 'hue-rotate(10deg) saturate(.95)', punchy: 'contrast(1.14) saturate(1.28)', film: 'contrast(.95) saturate(.9) sepia(.08)', luxury: 'sepia(.14) contrast(1.08) brightness(.96)', cinema: 'contrast(1.05) saturate(.93)', dreamy: 'brightness(1.08) contrast(.92) saturate(.95)', vhs: 'saturate(1.3) contrast(.93)', faded: 'contrast(.8) saturate(.7) brightness(1.08)', matte: 'contrast(.87) saturate(.87)', pastel: 'contrast(.85) saturate(.8) brightness(1.12)', clean_white: 'brightness(1.1)', sunset: 'sepia(.35) saturate(1.45)', teal_orange: 'contrast(1.08) saturate(1.14)', winter: 'saturate(.8) hue-rotate(8deg) brightness(1.05)', moonlight: 'brightness(.72) saturate(.7) hue-rotate(15deg)', hdr: 'contrast(1.05) saturate(1.25)', bleach: 'saturate(.5) contrast(1.15)' };
+var SHCSI = { soft_glow: 'brightness(1.08) contrast(.96)', golden_sun: 'sepia(.25) saturate(1.3) brightness(1.08)', studio: 'brightness(1.13)', spotlight: 'contrast(1.12)', candle: 'sepia(.35) brightness(1.02)', sunrise: 'brightness(.85)' };
+function shData(v, x){ var S = (((ED.d[ST.pick] || {}).d || {}).shots || {})[v.edit_id], y = S && S.v && S.v[x.label]; return y && (y.p || []).length ? { S: S, V: y, p: y.p } : null; }
+function shState(v, x){ var k = v.edit_id + ':' + x.label, D = shData(v, x); if (!D) return null;
+  if (!ED.se || ED.se.k !== k) { var t = 0; ED.se = { k: k, id: v.edit_id, lab: x.label, url: x.video_url, base: D.p.map(function(p, i){ var b = { o: i, at: t, d: Number(p.d) || 1, p: p }; t += b.d; return b; }), list: D.p.map(function(p, i){ return { o: i }; }), look: null, hist: [], sel: -1, tool: '', all: false, cur: 0 }; ED.se.total = t; }
+  ED.se.D = D; return ED.se; }
+function shOn(v, x){ var s = ED.se; return !!(s && s.k === v.edit_id + ':' + x.label && (s.sel >= 0 || s.tool === 'look' || shCount(s))); }
+function shKeys(q){ return Object.keys(q).filter(function(k){ return k !== 'o'; }); }
+function shCount(s){ if (!s || !s.list) return 0; var n = s.list.filter(function(q){ return shKeys(q).length; }).length + (s.base.length - s.list.length) + (s.look != null ? 1 : 0); for (var i = 1; i < s.list.length; i++) if (s.list[i].o < s.list[i - 1].o) { n++; break; } return n; }
+function shLen(s, q){ return q.len != null ? q.len : s.base[q.o].d; }
+function shText(s, q){ return q.tx != null ? q.tx : ''; }   // a text already in the video is seen in the video itself
+function shMom(s, id){ var M = s.D.S.moments, i = M ? (M.ids || []).indexOf(id) : -1; return i < 0 ? '' : 'background-image:url(' + esc(M.url) + ');background-size:' + (M.cols * 100) + '% ' + (M.rows * 100) + '%;background-position:' + (M.cols > 1 ? (i % M.cols) / (M.cols - 1) * 100 : 0) + '% ' + (M.rows > 1 ? Math.floor(i / M.cols) / (M.rows - 1) * 100 : 0) + '%'; }
+function shStage(v, x){ return shOn(v, x) ? '<div class="shpic" id="shpic" hidden></div><div class="shfx" id="shfx"></div><div class="shtx" id="shtx"></div><div class="shnote" id="shnote"></div><button class="shpp" id="shpp" data-sh="play" aria-label="Play or pause"><span>▶</span></button>' : ''; }
+function shChips(list, cur, act, names){ return list.map(function(k){ return '<button class="edchip' + (cur === k ? ' on' : '') + '" data-sh="' + act + '" data-v="' + esc(k) + '">' + esc((names && names[k]) || shNice(k)) + '</button>'; }).join(''); }
+function shCard(v, x, d, working){
+  var s = x.video_url ? shState(v, x) : null; if (!s) return '';
+  var S = s.D.S, V = s.D.V, j = S.job, busy = working || (j && j.kind === 'make' && (j.status === 'queued' || j.status === 'working')), voice = V.voice, h = '<div class="card st" id="shcard">';
+  if (busy && !working) return h + '<div class="h2">✂️ Making your changes…</div><div class="muted">Only the shots you changed are made again, then the video is joined. ' + (j.secs != null ? esc(j.secs) + ' s so far, about a minute.' : '') + '</div></div>';
+  if (j && j.status === 'failed' && j.kind === 'make') h += '<div class="stw">❌ Your changes were not made: ' + esc(j.error || 'unknown reason') + '</div>';
+  var q = s.sel >= 0 ? s.list[s.sel] : null;
+  if (!q) h += s.tool === 'look' ? '<div class="hrow"><div class="h2">🎨 Colours of the whole video</div><button class="shx" data-sh="done">Done</button></div>' : '<div class="hrow"><div class="h2">✂️ Shots · ' + s.list.length + '</div>' + (S.undo && !shCount(s) ? '<button class="shx" data-sh="back">↩ Before my changes</button>' : '') + '</div><div class="muted">Tap a shot to change only that shot.</div>';
+  var th = (ED.th || {})[s.url] || [];
+  h += '<div class="shstrip" id="shstrip">' + s.list.map(function(c, i){ var b = s.base[c.o], tr = c.tr != null ? c.tr : b.p.tr || '', bg = c.m ? shMom(s, c.m) : th[c.o] ? 'background-image:url(' + th[c.o] + ')' : '';
+    return (i ? '<button class="shcut' + (tr && tr !== 'cut' ? ' has' : '') + '" data-sh="cut" data-i="' + i + '" aria-label="Transition before shot ' + (i + 1) + '">' + (tr && tr !== 'cut' ? '◆' : '·') + '</button>' : '') +
+      '<button class="sh' + (i === s.sel ? ' sel' : '') + '" data-sh="pick" data-i="' + i + '" aria-label="Shot ' + (i + 1) + '" style="width:' + Math.max(46, Math.min(110, Math.round(shLen(s, c) * 34))) + 'px;' + bg + '"><b>' + (i + 1) + '</b>' + (shKeys(c).length ? '<i>✎</i>' : '') + '</button>'; }).join('') + '</div>';
+  var bt = function(k, ic, t, off){ return '<button data-sh="tool" data-v="' + k + '" class="' + (s.tool === k ? 'on' : '') + '"' + (off ? ' disabled' : '') + '><span>' + ic + '</span>' + t + '</button>'; }, o = '', pics = '';
+  if (q) {
+    var b = s.base[q.o], L = shLen(s, q), z = q.z != null ? q.z : (typeof b.p.z === 'number' ? b.p.z : 1), on = q.on || (b.p.on && !/main person/.test(b.p.on) ? b.p.on : 'face');
+    h += '<div class="hrow"><div class="h2">Shot ' + (s.sel + 1) + ' <span class="muted">· ' + L.toFixed(1) + ' s</span></div><button class="shx" data-sh="done">Done</button></div>' +
+      '<div class="shg">' + bt('m', '🔁', 'Swap', !S.raw) + bt('z', '🔍', 'Zoom') + bt('len', '⏱', 'Length', voice) + bt('tr', '✨', 'Transition') + bt('li', '💡', 'Light') + bt('tx', '🔤', 'Text') + bt('mv', '↔️', 'Move') + bt('del', '🗑', 'Remove', voice) + '</div>';
+    if (s.tool === 'm') { var M = S.moments; pics = ' pics';
+      if (!M) o = j && j.kind === 'moments' && j.status === 'failed' ? '<div class="stw">Could not get the pictures: ' + esc(j.error || '') + '</div><button class="edchip" data-sh="tool" data-v="m2">Try again</button>' : '<div class="muted">⏳ Getting the pictures of your other moments… (up to a minute, only the first time)</div>';
+      else o = (S.shots || []).filter(function(m){ return (M.ids || []).indexOf(m.id) >= 0; }).map(function(m){ return '<button class="shm" data-sh="m" data-v="' + esc(m.id) + '" aria-label="' + esc(m.w || m.id) + '" title="' + esc(m.w || '') + '" style="' + shMom(s, m.id) + (q.m === m.id ? ';outline:3px solid var(--blue,#0B5FA5)' : '') + '"></button>'; }).join(''); }
+    if (s.tool === 'z') { var parts = ['face'], mo = (S.shots || []).filter(function(m){ return m.id === (q.m || b.p.s); })[0]; (mo && mo.p || []).forEach(function(p){ p = String(p).toLowerCase(); if (parts.indexOf(p) < 0 && parts.length < 6) parts.push(p); }); parts.push('middle');
+      o = [['1', 'Full'], ['1.35', 'Closer'], ['1.8', 'Close-up'], ['2.4', 'Very close']].map(function(c){ return '<button class="edchip' + (Math.abs(Number(c[0]) - z) < 0.12 ? ' on' : '') + '" data-sh="z" data-v="' + c[0] + '">' + c[1] + '</button>'; }).join('') + (z > 1 ? '<div class="stt">On what?</div>' + shChips(parts, on, 'on') : ''); }
+    if (s.tool === 'len') o = '<button class="edchip" data-sh="len" data-v="-0.2">− Shorter</button><button class="edchip" data-sh="len" data-v="0.2">+ Longer</button>' + (S.raw ? '' : '<div class="muted">The raw clips are not kept any more, so it can only get shorter.</div>');
+    if (s.tool === 'tr') { var tr = q.tr != null ? q.tr : b.p.tr || 'cut', T1 = ['cut', 'flash', 'light_leak', 'dissolve', 'zoom_blur', 'whip', 'push_up', 'cover_up', 'soft_left', 'grey_fade', 'burn', 'glitch']; if (tr !== 'cut' && T1.indexOf(tr) < 0) T1.push(tr); o = s.sel ? shChips(s.all ? ['cut'].concat(SHT) : T1, tr, 'tr', { cut: 'Plain cut' }) + (s.all ? '' : '<button class="edchip" data-sh="all">All ' + SHT.length + ' ›</button>') : '<div class="muted">The first shot has nothing before it.</div>'; }
+    if (s.tool === 'li') { var li = q.li != null ? q.li : b.p.li || 'none', ef = q.ef != null ? q.ef : b.p.ef || 'none'; o = shChips(['none'].concat(s.all ? SHI : SHI.slice(0, 6).concat(SHI.indexOf(li) > 5 ? [li] : [])), li, 'li', { none: 'As it is' }) + (s.all ? '<div class="stt">Effects</div>' + shChips(['none'].concat(SHE), ef, 'ef', { none: 'No effect' }) : '<button class="edchip" data-sh="all">All lights and effects ›</button>'); }
+    if (s.tool === 'tx') { var t0 = q.tx != null ? q.tx : b.p.t || ''; o = '<input id="shtxt" maxlength="60" placeholder="Words on this shot" value="' + esc(t0) + '"><button class="edchip" data-sh="tx">Show it</button>' + (t0 ? '<button class="edchip" data-sh="notx">No text</button>' : ''); }
+    if (s.tool === 'mv') o = '<button class="edchip" data-sh="mv" data-v="-1">← Earlier</button><button class="edchip" data-sh="mv" data-v="1">Later →</button>';
+  } else {
+    var lk = s.look != null ? s.look : V.look || 'none', L1 = ['none', 'film_1999', 'warm', 'golden', 'luxury', 'cinema', 'dreamy', 'vhs', 'neon_night', 'bw']; if (L1.indexOf(lk) < 0) L1.push(lk);
+    if (s.tool !== 'look') h += '<button class="edchip" style="align-self:flex-start;min-height:44px;font-weight:600" data-sh="tool" data-v="look">🎨 Colours of the whole video' + (s.look != null ? ': ' + esc(s.look === 'none' ? 'real colours' : shNice(s.look)) : '') + '</button>';
+    if (s.tool === 'look') o = shChips(s.all ? ['none'].concat(SHL) : L1, lk, 'look', { none: V.match && s.look == null ? 'Like the reference' : 'Real colours' }) + (s.all ? '' : '<button class="edchip" data-sh="all">All ' + SHL.length + ' ›</button>');
+  }
+  return h + '<div class="sho' + pics + '">' + o + '</div></div>';
+}
+function shBar(v, x){ var s = ED.se, n = s && s.k === v.edit_id + ':' + x.label ? shCount(s) : 0, S = s && s.D && s.D.S, j = S && S.job; if (!n || edBusy(v) || (j && j.kind === 'make' && (j.status === 'queued' || j.status === 'working'))) return '';
+  return '<div class="shbar"><div><button class="sgo" data-sh="undo">↩ Undo</button><button class="sgo pri" data-sh="make">Make it · ' + n + ' change' + (n > 1 ? 's' : '') + '</button></div></div>'; }
+function shSave(s){ s.hist.push(JSON.stringify({ l: s.list, k: s.look })); if (s.hist.length > 60) s.hist.shift(); }
+function shShow(play){ var y = window.scrollY || 0; edRedraw(ST.pick); var st = document.getElementById('shstrip'), e = st && st.querySelector('.sh.sel'); if (st && ED.se) { if (ED.se.x != null) st.scrollLeft = ED.se.x; if (e) { var a = e.offsetLeft - st.offsetLeft; if (a < st.scrollLeft || a + e.offsetWidth > st.scrollLeft + st.clientWidth) st.scrollLeft = a - 40; } } if (ED.se && (ED.se.sel >= 0 || ED.se.tool === 'look') && window.innerWidth < 1000 && (play || !ED.se.compact)) y = 0; if (ED.se) ED.se.compact = ED.se.sel >= 0 || ED.se.tool === 'look'; window.scrollTo(0, y);
+  if (play && ED.se) { shGo(ED.se.sel >= 0 ? ED.se.sel : ED.se.cur, true); var v = document.getElementById('edplay'); if (v) { var p = v.play(); if (p && p.catch) p.catch(function(){}); } } }
+function shTap(b){
+  var s = ED.se, a = b.getAttribute('data-sh'), val = b.getAttribute('data-v'), i = +b.getAttribute('data-i'), q = s && s.sel >= 0 ? s.list[s.sel] : null, vid = document.getElementById('edplay'); if (!s) return;
+  var st = document.getElementById('shstrip'); if (st) s.x = st.scrollLeft;
+  if (a === 'play') { if (vid) { if (vid.paused) { var p = vid.play(); if (p && p.catch) p.catch(function(){}); } else vid.pause(); } return; }
+  if (a === 'pick') { s.sel = s.sel === i ? -1 : i; s.tool = ''; s.all = false; if (s.sel < 0 && vid) vid.pause(); return shShow(s.sel >= 0); }
+  if (a === 'cut') { s.sel = i; s.tool = 'tr'; s.all = false; return shShow(true); }
+  if (a === 'done') { s.sel = -1; s.tool = ''; s.all = false; if (vid) vid.pause(); return shShow(); }
+  if (a === 'all') { s.all = true; return shShow(); }
+  if (a === 'undo') { var h = s.hist.pop(); if (h) { h = JSON.parse(h); s.list = h.l; s.look = h.k; if (s.sel >= s.list.length) s.sel = -1; s.cur = Math.min(s.cur, s.list.length - 1); } return shShow(); }
+  if (a === 'back') return stAsk('Go back to the video before your last changes?', function(){ shSend('shots_undo', {}); });
+  if (a === 'make') return shMake();
+  if (a === 'tool') {
+    if (val === 'del') { if (s.list.length < 2) return stToast('Keep at least one shot.', true); shSave(s); s.list.splice(s.sel, 1); s.sel = -1; s.tool = ''; s.cur = 0; if (vid) vid.pause(); return shShow(); }
+    s.tool = s.tool === val ? '' : val; s.all = false; if (val === 'm2') s.tool = 'm';
+    if (s.tool === 'm' && !s.D.S.moments && !(s.D.S.job && s.D.S.job.kind === 'moments' && s.D.S.job.status !== 'failed' )) shSend('moments', {}, true);
+    return shShow(); }
+  if (a === 'look') { shSave(s); s.look = val; if (val === 'none' && !s.D.V.look && !s.D.V.match) s.look = null; return shShow(true); }
+  if (!q) return; var base = s.base[q.o];
+  if (a === 'len') { var L = Math.round((shLen(s, q) + Number(val)) * 10) / 10; if (L < 0.4) return stToast('That is the shortest.', true); if (L > 8) return stToast('That is the longest.', true); if (Number(val) > 0 && !s.D.S.raw && L > base.d + 0.01) return stToast('It cannot get longer: the raw clips are not kept any more.', true);
+    var tot = s.list.reduce(function(t, c){ return t + (c === q ? L : shLen(s, c)); }, 0); if (Number(val) > 0 && !s.D.V.mix && tot > s.total + 0.05) return stToast('This older video cannot get longer than ' + s.total.toFixed(1) + ' s. Make another shot shorter first.', true);
+    shSave(s); q.len = L; if (Math.abs(L - base.d) < 0.05) delete q.len; return shShow(); }
+  if (a === 'mv') { var k = s.sel + Number(val); if (k < 0 || k >= s.list.length) return stToast('It is already at the end.', true); shSave(s); s.list[s.sel] = s.list[k]; s.list[k] = q; s.sel = k; return shShow(); }
+  if (a === 'tx' || a === 'notx') { var t = a === 'tx' ? (document.getElementById('shtxt').value || '').replace(/\s+/g, ' ').trim() : ''; shSave(s); q.tx = t; if (t === (base.p.t || '')) delete q.tx; return shShow(true); }
+  shSave(s);
+  if (a === 'm') { q.m = val; if (val === base.p.s) delete q.m; }
+  if (a === 'z') { q.z = Number(val); if (q.z > 1) q.on = q.on || (base.p.on && !/main person/.test(base.p.on) ? base.p.on : 'face'); else delete q.on; if (q.z === 1 && typeof base.p.z !== 'number' && !base.p.z) delete q.z; }
+  if (a === 'on') { q.on = val; if (q.z == null) q.z = typeof base.p.z === 'number' ? base.p.z : 1.8; }
+  if (a === 'tr') { q.tr = val; if (val === (base.p.tr || (base.p.rv ? '' : 'cut'))) delete q.tr; }
+  if (a === 'li') { q.li = val; if (val === (base.p.li || 'none')) delete q.li; }
+  if (a === 'ef') { q.ef = val; if (val === (base.p.ef || 'none')) delete q.ef; }
+  shShow(true);
+}
+function shSend(act, args, quiet){ var slug = ST.pick, s = ED.se; if (!slug || !s) return; if (ED.busy[slug]) return stToast('One moment…');
+  ED.busy[slug] = true; edPost({ act: act, slug: slug, args: Object.assign({ edit_id: String(s.id), label: s.lab }, args) }).then(function(r){ ED.busy[slug] = false; if (r && r.data) ED.d[slug] = { at: Date.now(), d: r.data };
+    if (!quiet || !(r && r.ok)) stToast((r && (r.msg || r.hint || ERR[r.error])) || 'No connection right now. Nothing was changed.', !(r && r.ok)); if (act === 'shots_undo' && r && r.ok) ED.se = null; if (act === 'shots' && r && r.ok && ED.se) { ED.se.sent = true; ED.se.sel = -1; ED.se.tool = ''; } edRedraw(slug); if (act === 'shots') window.scrollTo(0, 0); edPollLater(slug); }); }
+function shMake(){ var s = ED.se, n = shCount(s); if (!n) return; var v = document.getElementById('edplay'); if (v) v.pause();
+  shSend('shots', { shots: s.list.map(function(q){ var o = Object.assign({}, q); o.o = String(q.o); return o; }), look: s.look != null ? s.look : '' }); }
+function shDone(slug){ var s = ED.se, d = (ED.d[slug] || {}).d; if (!s || !s.sent || !d) return; var S = (d.shots || {})[s.id]; if (!S) { ED.se = null; stToast('✅ Your changes are in the video.'); } else if (S.job && S.job.status === 'failed') s.sent = false; }
+// ---- the preview: the finished video is played in the new order, with the changes drawn over it
+function shGo(i, play){ var s = ED.se, v = document.getElementById('edplay'); if (!s || !v || !s.list[i]) return; s.cur = i; var q = s.list[i], b = s.base[q.o]; s.t0 = performance.now(); try { v.currentTime = b.at + 0.03; } catch (e) {} shPaint(); var tr = q.tr, f = document.getElementById('shfx');
+  if (play && tr && tr !== 'cut' && f && f.animate) { f.style.background = tr === 'light_leak' || tr === 'gold_flash' ? 'radial-gradient(circle at 80% 20%,#ffd9a0,#ff9a3c 60%,transparent)' : /fade|blink|black|tv/.test(tr) ? '#000' : '#fff'; f.animate([{ opacity: .9 }, { opacity: 0 }], tr === 'light_leak' ? 600 : 320); } }
+function shPaint(){ var s = ED.se, v = document.getElementById('edplay'); if (!s || !v) return; var q = s.list[s.cur], on = shOnNow(); if (!q || !on) { v.style.transform = ''; v.style.filter = ''; try { v.playbackRate = 1; } catch (e) {} return; }
+  var b = s.base[q.o], z0 = typeof b.p.z === 'number' ? b.p.z : 1, z = q.z != null ? q.z : z0, k = Math.max(1, z / z0), w = q.on || 'face'; v.style.transformOrigin = '50% ' + (/shoe|foot|feet|sandal|heel/.test(w) ? 88 : /bag|hand|drink|waist/.test(w) ? 62 : w === 'middle' ? 50 : 28) + '%'; v.style.transform = k > 1.01 ? 'scale(' + k + ')' : '';
+  v.style.filter = [s.look ? SHCSS[s.look] || '' : '', q.li ? SHCSI[q.li] || '' : ''].join(' ').trim(); try { v.playbackRate = Math.max(0.4, Math.min(3, b.d / shLen(s, q))); } catch (e) {}
+  var tx = document.getElementById('shtx'), pic = document.getElementById('shpic'), nt = document.getElementById('shnote'); if (tx) { tx.textContent = shText(s, q); tx.className = 'shtx ' + (s.D.V.ts || ''); if (!s.D.V.ts || s.D.V.ts === 'bold') tx.style.color = /^#[0-9a-f]{6}$/i.test(s.D.V.col || '') ? s.D.V.col : ''; } if (pic) { pic.hidden = !q.m; if (q.m) pic.style.cssText = shMom(s, q.m); }
+  var note = q.m ? 'A picture of the new moment' : q.tx != null && b.p.t ? 'The old words go away after “Make it”' : q.z != null && z < z0 ? 'The real one shows more' : (s.look && s.look !== 'none' && !SHCSS[s.look]) || (q.li && q.li !== 'none' && !SHCSI[q.li]) || (q.ef && q.ef !== 'none') ? 'You see this one after “Make it”' : ''; if (nt) nt.innerHTML = note ? '<span>' + esc(note) + '</span>' : ''; }
+function shOnNow(){ return !!document.getElementById('shpp'); }
+function shWire(){   // after every redraw
+  var v = document.getElementById('edplay'), s = ED.se; if (!v) return; v.controls = !shOnNow(); shPaint(); if (s) shThumbs(s.url, s.base); if (!ED.raf) { ED.raf = true; requestAnimationFrame(shTick); } }
+function shTick(){ var v = document.getElementById('edplay'), s = ED.se; if (!v || !s) { ED.raf = false; return; }
+  if (shOnNow()) { var q = s.list[s.cur], b = q && s.base[q.o];
+    if (b && !v.paused && !v.seeking) { var end = b.at + b.d; if (v.currentTime >= end - 0.04 || v.currentTime < b.at - 0.3 || v.ended) { if (s.sel >= 0) shGo(s.sel, true); else if (s.cur + 1 < s.list.length) shGo(s.cur + 1, true); else { v.pause(); shGo(0); } } }
+    var pp = document.getElementById('shpp'); if (pp) pp.className = 'shpp' + (v.paused ? '' : ' on');
+    if (s.mark !== s.cur || s.markN !== s.list.length) { s.mark = s.cur; s.markN = s.list.length; } Array.prototype.forEach.call(document.querySelectorAll('#shstrip .sh'), function(e, i){ var c = 'sh' + (i === s.sel ? ' sel' : i === s.cur ? ' now' : ''); if (e.className !== c) e.className = c; }); }
+  requestAnimationFrame(shTick); }
+function shThumbs(url, base){   // one small picture per shot, taken from the finished video in the browser
+  ED.th = ED.th || {}; if (!url || ED.th[url]) return; var out = ED.th[url] = [], v = document.createElement('video'), i = 0, cv = document.createElement('canvas'), done = false; cv.width = 90; cv.height = 160;
+  v.crossOrigin = 'anonymous'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url + (url.indexOf('?') < 0 ? '?t=1' : '&t=1');
+  var next = function(){ if (i >= base.length) { done = true; v.removeAttribute('src'); v.load(); return; } try { v.currentTime = base[i].at + base[i].d / 2; } catch (e) {} };
+  v.addEventListener('seeked', function(){ if (done) return; try { cv.getContext('2d').drawImage(v, 0, 0, 90, 160); out[i] = cv.toDataURL('image/jpeg', 0.6); } catch (e) { done = true; return; }
+    var s = ED.se; if (s && s.url === url) Array.prototype.forEach.call(document.querySelectorAll('#shstrip .sh'), function(e, k){ var q = s.list[k]; if (q && q.o === i && !q.m) e.style.backgroundImage = 'url(' + out[i] + ')'; }); i++; next(); });
+  v.addEventListener('loadeddata', function(){ if (!i) next(); }, { once: true }); v.load(); }
+
 function edMore(v, k, title, body){ var id = edKey(v) + ':' + k; return body ? '<details class="edmore" data-edmore="' + esc(id) + '"' + ((ED.more || {})[id] ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>' : ''; }
 document.addEventListener('toggle', function(e){ var t = e.target; if (t && t.getAttribute && t.getAttribute('data-edmore')) { ED.more = ED.more || {}; ED.more[t.getAttribute('data-edmore')] = t.open; } }, true);   // stays open when the page refreshes itself
 function edLearnedCard(d){
@@ -3434,6 +3580,7 @@ function stDraw(){
     }
   };
   $('main').innerHTML = h + (V[ST.tab] || V.overview)();
+  ['main', 'hdr'].forEach(function(k){ $(k).classList.toggle('edone', ST.tab === 'editor' && !!(ED.se && (ED.se.sel >= 0 || ED.se.tool === 'look') && ED.vid)); }); $('main').classList.toggle('shfix', !!document.querySelector('.shbar')); shWire();
 }
 
 // ---------- customer card + conversation (bottom sheet) ----------
