@@ -13,6 +13,7 @@ const music = require('./music');
 const voice = require('./voice');   // 🎤 the owner's voice (doc 253)
 const clips = require('./clips');
 const review = require('./review');
+const film = require('./film');   // 👀 the film ChatGPT watches before it plans and cuts (doc 284)
 const links = require('./links');   // 🔗 video links: TikTok, Instagram, YouTube from a link, free (doc 260)
 
 const KEY = (process.env.EDITOR_KEY || '').trim();
@@ -223,6 +224,14 @@ const server = http.createServer(async (req, res) => {
       const r = await clips.moments(body);
       return send(res, r.code, r.body);
     }
+    if (req.method === 'POST' && url.pathname === '/clips/film') {   // 👀 every moment in one small film with its name on it (doc 284)
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await film.make(body);
+      return send(res, r.code, r.body);
+    }
+    const fm = url.pathname.match(/^\/clips\/film\/([a-f0-9]{16})\.mp4$/);
+    if (req.method === 'GET' && fm) { if (!film.send(fm[1], res)) send(res, 404, { ok: false, error: 'no such film (kept 2 hours)' }); return; }
     if (req.method === 'POST' && url.pathname === '/clips/analyze') {
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });

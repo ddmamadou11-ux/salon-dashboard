@@ -122,4 +122,4 @@ async function moments(body) {
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch {} }
 }
 
-module.exports = { keep, moments, analyze, frames: (b) => { const job = chain.then(() => frames(b), () => frames(b)); chain = job.catch(() => {}); return job; } };
+module.exports = { keep, moments, analyze, fetchClip, okUrl, frames: (b) => { const job = chain.then(() => frames(b), () => frames(b)); chain = job.catch(() => {}); return job; } };
