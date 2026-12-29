@@ -1581,7 +1581,7 @@ function edChange(b){
   if (text.length < 3) return stToast('Write what to change (3 characters or more), or pick the music.', true);
   text = text.slice(0, 300);
   if (!slug || ED.busy[slug]) return;
-  stAsk('Ask the Brain to change version ' + lab + '?\n“' + text.slice(0, 120) + '”\nAbout $0.20 to $0.40 (Claude + Gemini, with the self-review), plus about $0.08 if a new song is made.', function(){
+  stAsk('Ask the Brain to change version ' + lab + '?\n“' + text.slice(0, 120) + '”\nAbout $0.70 to $1.50 (ChatGPT Astra and Gemini, with the self-review), plus about $0.08 if a new song is made.', function(){
     ED.busy[slug] = true; b.disabled = true; b.textContent = 'Sending…';
     edPost({ act: 'change', slug: slug, args: mus ? { edit_id: id, label: lab, text: text, music: mus } : { edit_id: id, label: lab, text: text } }).then(function(r){ if (r && r.ok) { ED.open = ''; ED.draft = ''; ED.chgMusic = ''; } edAnswer(slug, r); });
   });
@@ -1593,7 +1593,7 @@ function edAnswerQ(b){   // pro Brain: the owner answers one of the Brain's ques
   if (val.length > 120) return stToast('Keep the answer under 120 characters.', true);
   if (!slug || ED.busy[slug]) return;
   var same = val.toLowerCase() === guess.toLowerCase();
-  stAsk('Send this answer?\n“' + val.slice(0, 120) + '”\n' + (same ? 'It is the Brain\'s guess: the video stays as it is.' : 'Version ' + lab + ' is redone with it (about $0.20 to $0.40).') + ' Every next edit uses it.', function(){
+  stAsk('Send this answer?\n“' + val.slice(0, 120) + '”\n' + (same ? 'It is the Brain\'s guess: the video stays as it is.' : 'Version ' + lab + ' is redone with it (about $0.70 to $1.50).') + ' Every next edit uses it.', function(){
     ED.busy[slug] = true; b.disabled = true;
     edPost({ act: 'answer', slug: slug, args: { edit_id: id, q: q, text: val } }).then(function(r){ edAnswer(slug, r); });
   });
@@ -1850,7 +1850,7 @@ function edNewCard(d){
     h += '</div><div class="edstep"><div class="edsth">3 · Music</div>' + edMusicChips(nw.music || 'auto', 'data-ednewmusic');
     h += '</div><div class="edstep"><div class="edsth">4 · What you want</div><input id="ednewtitle" maxlength="80" placeholder="Name (optional), e.g. Retwist for Aisha" value="' + esc(nw.title) + '">' +
       '<textarea id="ednewwish" maxlength="500" rows="3" placeholder="What do you want? (optional) e.g. fast cuts, white text, slow motion on the reveal, end on the salon name">' + esc(nw.wish) + '</textarea>' +
-      '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $0.25–0.45</button></div>';
+      '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $1.50–2.50</button></div>';
   }
   return h + '</div>';
 }
@@ -1868,7 +1868,7 @@ function edNewGo(sure){
   if (!nw.files.length) return stToast('Choose the clips first.', true);
   var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
   if (nw.linkBusy) return stToast('Wait until the video from the link has arrived.', true);
-  (sure === true ? function(t, f){ f(); } : stAsk)('Edit ' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' (' + edMB(tot) + ')' + (nw.ref || nw.link ? ' like your reference' + (nw.save ? ', saved as a template' : '') : nw.tpl ? ' with your template' : '') + (nw.music && nw.music !== 'auto' ? ', music: ' + edMusicLabel(nw.music) : '') + '?\nKeep this page open while they upload. The 3 versions come in about 5 to 10 minutes.\nAbout $0.25–0.45, plus $0.08 if a song is made.', function(){
+  (sure === true ? function(t, f){ f(); } : stAsk)('Edit ' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' (' + edMB(tot) + ')' + (nw.ref || nw.link ? ' like your reference' + (nw.save ? ', saved as a template' : '') : nw.tpl ? ' with your template' : '') + (nw.music && nw.music !== 'auto' ? ', music: ' + edMusicLabel(nw.music) : '') + '?\nKeep this page open while they upload. The 3 versions come in about 8 to 15 minutes.\nAbout $1.50–2.50, plus $0.08 if a song is made.', function(){
     var clipsN = nw.files.length, ref = nw.ref, files = nw.files.slice().concat(ref ? [ref] : []), meta = files.map(function(f){ return { name: f.name, mime: edMime(f), bytes: String(f.size) }; });
     var args = { title: nw.title.trim(), wish: nw.wish.trim(), files: meta.slice(0, clipsN), music: nw.music || 'auto' };
     if (ref) { args.ref = meta[clipsN]; if (nw.save) args.save_as = ((nw.saveName || '').trim() || (nw.title || '').trim() || ref.name.replace(/\.[^.]+$/, '')).slice(0, 60); }
@@ -1901,6 +1901,7 @@ function edThink(v){   // what the Brain thought before cutting, and its questio
     h += '<details class="edbrain" open><summary>🎬 Director’s brief: ' + esc((FL[D.feeling] || D.feeling || '') + (D.length ? ' · ' + D.length + ' s' : '')) + (D.audience ? ' · for ' + esc(edCut(D.audience, 60)) : '') + '</summary>' +
       (D.audience ? '<div>👥 <b>For:</b> ' + esc(D.audience) + (D.goal ? ' → ' + esc(D.goal) : '') + '</div>' : '') +
       '<div>🪝 <b>Hook:</b> ' + esc(hk.what || '') + (hk.style ? ' <span class="muted">(' + esc(HK[hk.style] || hk.style) + (hk.found_score != null ? ', best moment found ' + esc(hk.found_score) + '/10' : '') + ')</span>' : '') + '</div>' +
+      (D.viewer && (D.viewer.stops || D.viewer.leaves) ? '<div>👀 <b>As a normal viewer:</b> ' + (D.viewer.stops ? 'what stops me: ' + esc(D.viewer.stops) : '') + (D.viewer.leaves ? '<div class="muted">Where people may leave: ' + esc(D.viewer.leaves) + '</div>' : '') + '</div>' : '') +   // doc 284: ChatGPT watched the clips
       '<div>📈 <b>Build</b>' + (bd.pace ? ' (' + esc(bd.pace) + ')' : '') + ': ' + esc(bd.what || '') + '</div>' +
       '<div>💥 <b>Payoff at ' + esc(po.at) + ' s</b> on ' + esc(LO[po.lands_on] || po.lands_on || '') + ': ' + esc(po.what || '') + '</div>' +
       '<div>🏁 <b>End:</b> ' + esc(en.what || '') + '</div>' +
@@ -2008,7 +2009,7 @@ function edVideoPage(v, d){
   if (ED.open === key) h += '<div class="edbox"><textarea id="edtxt" maxlength="300" rows="3" placeholder="What should change? For example: open on the car turning, keep the engine sound, text in French">' + esc(ED.draft) + '</textarea>' +
     '<div class="edchips" style="margin-top:8px">' + EDCHIPS.map(function(c){ return '<button class="edchip" data-edchip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
     '<details' + (ED.chgMusic ? ' open' : '') + '><summary class="muted">🎵 Other music (the whole version is cut again to match it)</summary>' + edMusicChips(ED.chgMusic || '', 'data-edchgmusic') + '</details>' +
-    '<button class="sgo pri" data-edsend="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '">Send to the Brain · about $0.20–0.40</button></div>';
+    '<button class="sgo pri" data-edsend="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '">Send to the Brain · about $0.70–1.50</button></div>';
   h += '</div>';
   if (!used && v.posting) h += edPosting(v, d, working);
   // everything else is closed until you want it
@@ -2169,7 +2170,7 @@ var EVT = {   // the hands for the windows
   use_version: function(a, out, wait, d, slug){ var v = evVid(), l = String(a.label || '').toUpperCase(); if (!v || !(v.versions || []).some(function(q){ return q.label === l && q.video_url; })) return out({ error: v ? 'there is no version ' + l : 'open a video first' }); if (v.chosen === l) return out({ already: 'version ' + l + ' is in use' }); if (wait) return out({ error: EVLATER }); if (ED.busy[slug]) return out({ error: 'one moment, something is being saved' });
     ED.busy[slug] = true; LV.pending++; return edPost({ act: 'pick', slug: slug, args: { edit_id: String(v.edit_id), label: l } }).then(function(r){ LV.pending--; ED.lab = l; ED.se = null; edAnswer(slug, r); out(r && r.ok ? { in_use: l } : { error: (r && (r.msg || r.hint)) || 'it was not saved' }, true); }); },
   answer_question: function(a, out, wait, d, slug){ var v = evVid(), i = Math.round(Number(a.question)) - 1, q = v && (v.questions || [])[i], t = String(a.answer || '').replace(/\s+/g, ' ').trim().slice(0, 120); if (!q || q.answer) return out({ error: v ? 'there is no open question ' + a.question : 'open a video first' }); if (!t) return out({ error: 'say the answer' }); if (wait) return out({ error: EVLATER }); if (ED.busy[slug]) return out({ error: 'one moment, something is being saved' });
-    var same = t.toLowerCase() === String(q.guess || '').toLowerCase(); if (!same && !evYes('answer' + i + t.toLowerCase(), out, 'tell them this version is then made again with the answer, about 20 to 40 cents.')) return;
+    var same = t.toLowerCase() === String(q.guess || '').toLowerCase(); if (!same && !evYes('answer' + i + t.toLowerCase(), out, 'tell them this version is then made again with the answer, about 70 cents to 1.50 dollars.')) return;
     ED.busy[slug] = true; LV.pending++; return edPost({ act: 'answer', slug: slug, args: { edit_id: String(v.edit_id), q: String(i), text: t } }).then(function(r){ LV.pending--; edAnswer(slug, r); out(r && r.ok ? { saved: true, note: same ? 'nothing has to be made again' : 'the version is being made again, a few minutes' } : { error: (r && (r.msg || r.hint)) || 'it was not saved' }); }); },
   fill_new_edit: function(a, out, wait, d){ if (wait) return out({ error: EVLATER }); var nw = edNew(), bad = []; if (nw.up) return out({ error: 'the clips are uploading: this edit cannot be changed any more' }); if (evWin() !== 'new') { ED.se = null; ED.view = 'new'; ED.vid = ''; stDraw(); }
     if (a.brief != null) nw.wish = String(a.brief).trim().slice(0, 500); if (a.name != null) nw.title = String(a.name).replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -2178,7 +2179,7 @@ var EVT = {   // the hands for the windows
     var lk = document.getElementById('ednewlink'), u = lk ? lk.value : ''; edRedraw(ST.pick); if (a.get_pasted_link) { if (!u.trim()) bad.push('no link is pasted yet'); else { lk = document.getElementById('ednewlink'); if (lk) lk.value = u; var m = evErr(edNewLink); if (m) bad.push(m); } }
     var e = document.getElementById(a.brief != null ? 'ednewwish' : 'ednewtitle'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' }); out({ written_on_the_page: true, not_done: bad.length ? bad : undefined }, true); },
   start_new_edit: function(a, out, wait, d, slug){ var nw = edNew(); if (nw.up) return out({ error: 'it is already uploading' }); if (!nw.files.length) return out({ error: 'no clips are chosen yet: they must tap Choose clips themselves' }); if (nw.linkBusy) return out({ error: 'the video from the link is still being fetched' }); if (ED.busy[slug]) return out({ error: 'one moment, something is being saved' });
-    if (!evYes('start', out, 'say in one sentence what will be made, that it costs about 25 to 45 cents, about 8 more if a song is made, and that the page must stay open while the clips upload.')) return; if (evWin() !== 'new') { ED.se = null; ED.view = 'new'; ED.vid = ''; stDraw(); } EV.watch = true; edNewGo(true); out({ started: true, note: 'the clips upload now, the page must stay open; the 3 versions come in about 5 to 10 minutes' }); },
+    if (!evYes('start', out, 'say in one sentence what will be made, that it costs about 1.50 to 2.50 dollars, about 8 cents more if a song is made, and that the page must stay open while the clips upload.')) return; if (evWin() !== 'new') { ED.se = null; ED.view = 'new'; ED.vid = ''; stDraw(); } EV.watch = true; edNewGo(true); out({ started: true, note: 'the clips upload now, the page must stay open; the 3 versions come in about 8 to 15 minutes' }); },
   fill_brand_card: function(a, out, wait, d){ if (wait) return out({ error: EVLATER }); var bc = d.brand_card, bad = []; if (!bc) return out({ error: 'the brand card is not there' }); if (evWin() !== 'settings') { ED.se = null; ED.view = 'settings'; ED.vid = ''; } ED.bcOpen = ST.pick; stDraw(); edBrandKeep(); var D = edBrandDraft(bc);
     if (a.language != null) D.lang = String(a.language).trim().slice(0, 30) || 'auto'; if (a.last_line != null) D.cta = String(a.last_line).trim().slice(0, 80); if (a.never != null) D.avoid = String(a.never).trim().slice(0, 400);
     if (a.text_colour) { var c = EDCOL.filter(function(x){ return x[1].toLowerCase() === String(a.text_colour).toLowerCase(); })[0]; if (c) D.color = c[0]; else bad.push('no colour called ' + a.text_colour); } if (a.text_look) { if (EDTL.some(function(x){ return x[0] === a.text_look; })) D.tlook = a.text_look; else bad.push('no text look called ' + a.text_look); }
@@ -2235,7 +2236,7 @@ function evScreen(){
   var d = evD(), w = evWin(), v = evVid(), nw = edNew(), h = 'EDITOR SCREEN\nWindow: ' + { video: 'one video', videos: 'Videos (the list)', new: 'New edit', results: 'Results', settings: 'Settings' }[w];
   if (v) { var qs = (v.questions || []).map(function(q, i){ return q.answer ? '' : (i + 1) + ': ' + q.q + ' (its guess: ' + (q.guess || '') + (q.options ? '; choices: ' + q.options.join(', ') : '') + ')'; }).filter(Boolean);
     return h + '\nVideo: ' + v.title + ' · ' + edState(v)[0].replace(/^\W+/, '') + (v.wish ? '\nWhat was asked: ' + evOut(v.wish) : '') + '\nVERSIONS\n' + evVersions(v) + (qs.length ? '\nTHE EDITOR ASKS\n' + qs.join('\n') : '') + '\n' + (evCan() ? evShots() : edBusy(v) ? 'The main editor is changing this video now: single shots cannot be changed.' : 'Single shots of this version cannot be changed.'); }
-  if (w === 'new') { if (nw.up) return h + '\nThe clips are uploading now. The page must stay open. Then the 3 versions take about 5 to 10 minutes.'; var lk = document.getElementById('ednewlink'), tp = (d.templates || []);
+  if (w === 'new') { if (nw.up) return h + '\nThe clips are uploading now. The page must stay open. Then the 3 versions take about 8 to 15 minutes.'; var lk = document.getElementById('ednewlink'), tp = (d.templates || []);
     return h + '\nClips chosen: ' + (nw.files.length ? nw.files.length + ' (' + nw.files.map(function(f){ return f.name; }).join(', ') + ')' : 'none yet; only they can choose them, with the button Choose clips') + '\nYou have NOT seen these clips.\nVideo to copy: ' + (nw.ref ? nw.ref.name : nw.link ? nw.link.label || 'from a link' : nw.linkBusy ? 'being fetched from the link' : lk && lk.value.trim() ? 'a link is pasted, not fetched yet' : 'none (they can choose a file with the button, or paste a TikTok or Instagram link)') +
       (tp.length ? '\nSaved styles: ' + tp.map(function(t, i){ return (i + 1) + ' ' + t.name + (String(nw.tpl) === String(t.id) ? ' (chosen)' : ''); }).join(', ') : '') + '\nMusic: ' + (nw.music || 'auto') + (ED.vr ? '' : ' (their own voice is not set up)') + '\nName: ' + (nw.title || 'none') + '\nBrief for the editor: ' + (nw.wish || 'empty'); }
   if (w === 'results') { var rs = d.results || []; return h + '\n' + (rs.length ? rs.map(function(x){ var m = x.made || {}; return x.title + ' (version ' + x.label + '): ' + (x.stage === 'numbers' ? x.views + ' views, ' + (x.vs_usual == null ? 'no comparison yet' : x.vs_usual + ' times their usual') + ', ' + (x.er == null ? '' : x.er + '% engaged, ') + 'posted ' + x.posted_at + ' | ' + (x.apps || []).filter(function(a){ return a.views != null; }).map(function(a){ return a.platform + ' ' + a.views; }).join(', ') : 'no numbers yet') + ' | made with: ' + [m.feeling, m.hook_style ? EDHK[m.hook_style] || m.hook_style : '', m.music ? EDMU[m.music] || m.music : '', m.seconds ? m.seconds + ' s' : ''].filter(Boolean).join(', '); }).join('\n') : 'Nothing was posted yet.') +
@@ -2287,7 +2288,7 @@ function evCall(id, name, a){
   if (EVT[name]) return EVT[name](a, out, wait, d, slug0);
   if (name === 'bigger_change') {
     var text = String(a.text || '').replace(/\s+/g, ' ').trim().slice(0, 300); if (text.length < 3) return out({ error: 'say in one or two sentences what should change' });
-    if (!evYes('bigger', out, 'tell them it costs about 20 to 40 cents, about 8 more if a new song is made, and takes a few minutes.')) return;
+    if (!evYes('bigger', out, 'tell them it costs about 70 cents to 1.50 dollars, about 8 cents more if a new song is made, and takes a few minutes.')) return;
     var slug = ST.pick, v0 = s; if (!v0) return out({ error: 'no video is open' }); if (shCount(v0)) return out({ error: 'there are changes that are not made yet: make them or undo them first' }); if (ED.busy[slug]) return out({ error: 'one moment, something is being saved' });
     ED.busy[slug] = true; LV.pending++; return edPost({ act: 'change', slug: slug, args: { edit_id: String(v0.id), label: v0.lab, text: text } }).then(function(r){ LV.pending--; edAnswer(slug, r); out(r && r.ok ? { sent: true, note: 'the Brain works on it for a few minutes, the new version comes to this page by itself' } : { error: (r && (r.msg || r.hint)) || 'it was not sent' }); });
   }
@@ -2329,7 +2330,7 @@ function evCost(u){   // OpenAI's own prices for gpt-realtime-2.1 (dollars per m
 function evLive(){ EV.told = ''; evTell(true); liveSend({ type: 'response.create' }); evBtn(); }   // evBtn also sends the pictures when they are ready
 function evNote(t){ if (/^📞/.test(t)) return; stToast(t, true); }
 function evEnd(){ var usd = EV.usd + (LV.t0 ? (Date.now() - LV.t0) / 60000 * 0.017 : 0), was = EV.on; EV.on = false; LV.ed = false; evBar(); var v = document.getElementById('edplay'); if (v) v.muted = false; evBtn(); if (was && usd > 0.004) stToast('🎙 Ended. This talk cost about ' + Math.max(1, Math.round(usd * 100)) + '¢.'); }
-function evHeard(r){ if (!EV.watch) return; EV.watch = false; if (!EV.on || LV.state !== 'live') return; var ok = r && r.ok; evTell(true); evSay(ok ? 'All clips are uploaded and the main editor has started. They may close the page now; the 3 versions show in Videos and in Telegram in about 5 to 10 minutes. Tell them in a few words.' : 'The new edit did NOT start: ' + String((r && (r.msg || r.hint)) || 'no connection') + '. Tell them plainly.', true); }   // the upload finished or stopped while they talk
+function evHeard(r){ if (!EV.watch) return; EV.watch = false; if (!EV.on || LV.state !== 'live') return; var ok = r && r.ok; evTell(true); evSay(ok ? 'All clips are uploaded and the main editor has started. They may close the page now; the 3 versions show in Videos and in Telegram in about 8 to 15 minutes. Tell them in a few words.' : 'The new edit did NOT start: ' + String((r && (r.msg || r.hint)) || 'no connection') + '. Tell them plainly.', true); }   // the upload finished or stopped while they talk
 function evNew(ok, why){ if (!EV.on || LV.state !== 'live') return; evTell(true); evSay(ok ? 'The new video is ready and on the screen. Tell them in a few words.' : 'The changes were NOT made: ' + String(why || 'unknown reason') + '. Tell them plainly; the changes are still on the screen.', true); }
 
 function edMore(v, k, title, body){ var id = edKey(v) + ':' + k; return body ? '<details class="edmore" data-edmore="' + esc(id) + '"' + ((ED.more || {})[id] ? ' open' : '') + '><summary>' + title + '</summary>' + body + '</details>' : ''; }
