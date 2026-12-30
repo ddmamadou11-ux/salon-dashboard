@@ -267,7 +267,7 @@ function zoomCrop(W, H, Z, fx = 0.5, fy = 0.5) {
 }
 // zoom on one piece (S4d): punch = a quick zoom-in that holds; push = a slow push-in over the whole piece
 // R4 (doc 272): a close-up made from a wider shot, cut from the full-size clip. The part (face, hands, shoes…) decides how far it goes in, and the frame follows it while it moves
-const cropMax = (sw, sh) => Math.max(1.35, Math.min(3.4, 2.2 * Math.min(sw / 1080, sh / 1920)));   // a 1080p clip goes to 2.2×, a 4K one to 3.4×
+const cropMax = (sw, sh) => Math.max(2.6, Math.min(3.8, 3 * Math.min(sw / 1080, sh / 1920)));   // doc 286: checked by eye, a WhatsApp clip (480 px) at 2.2-2.8× is still a good close-up on a phone; 1080p goes to 3×, 4K to 3.8×
 function cropPlan(z, info, W, H, path_) {
   const sw = Number(info && info.width) || W, sh = Number(info && info.height) || H, f0 = Math.max(W / sw, H / sh), most = cropMax(sw, sh);
   const box = isBox(z.focus) ? z.focus : null, bw = box ? ((box[3] - box[1]) / 1000) * sw * f0 / W : 0, bh = box ? ((box[2] - box[0]) / 1000) * sh * f0 / H : 0;
@@ -276,12 +276,12 @@ function cropPlan(z, info, W, H, path_) {
   else if (box && z.part === 'detail') want = Math.max(1.8, Math.min(0.8 / Math.max(0.02, bw), 0.4 / Math.max(0.02, bh)));
   else if (!box && z.part === 'detail') want = 1.35;   // the part was not found: stay careful
   if (z.exact) want = Number(z.amount) || 1.5;   // R6 (doc 276): the owner chose how close
-  const Z = Math.max(1.15, Math.min(most, want)), zw = Math.round((W * Z) / 2) * 2, zh = Math.round((H * Z) / 2) * 2;
+  const Z = Math.max(box && z.part === 'face' && !z.exact ? 1 : 1.15, Math.min(most, want)), zw = Math.round((W * Z) / 2) * 2, zh = Math.round((H * Z) / 2) * 2;
   const ox = (sw * f0 - W) / 2, oy = (sh * f0 - H) / 2, high = z.part === 'detail' ? 0.5 : z.part === 'body' ? 0.3 : 0.42;   // where the part sits in the frame
   const X = (cx) => `(((${cx})*${round(sw * f0, 2)}-${round(ox, 2)})*${round(Z, 4)}-${W / 2})`, Y = (cy) => `(((${cy})*${round(sh * f0, 2)}-${round(oy, 2)})*${round(Z, 4)}-${round(H * high, 1)})`;
   let cx = box ? String((box[1] + box[3]) / 2000) : '0.5', cy = box ? String((box[0] + box[2]) / 2000) : z.part === 'detail' ? '0.5' : '0.3';
   if (path_ && path_.ok) { const T = `clip(t,${path_.from},${path_.to})`, q = (v) => `${v[0]}+(${v[1]})*${T}+(${v[2]})*${T}*${T}`; cx = q(path_.x); cy = q(path_.y); }
-  return { Z, limited: want > most * 1.25, filter: `scale=${zw}:${zh}:force_original_aspect_ratio=increase:flags=lanczos,crop=${zw}:${zh},crop=${W}:${H}:x='clip(${X(cx)},0,${zw - W})':y='clip(${Y(cy)},0,${zh - H})'` + (Z * f0 > 1.05 ? ',unsharp=5:5:0.4' : '') };
+  return { Z, limited: want > most * 1.25, filter: `scale=${zw}:${zh}:force_original_aspect_ratio=increase:flags=lanczos,crop=${zw}:${zh},crop=${W}:${H}:x='clip(${X(cx)},0,${zw - W})':y='clip(${Y(cy)},0,${zh - H})'` + (Z * f0 > 2.4 ? ',cas=0.45,unsharp=7:7:0.5:5:5:0' : Z * f0 > 1.05 ? ',unsharp=5:5:0.4' : '') };
 }
 // R4 (doc 273): open the shadows on the person, the way an editor relights a dark shot. Bright sky, white clothes and black stay; the light fades away from her
 function relight(o, W, H, at) {
