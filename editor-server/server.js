@@ -15,6 +15,7 @@ const clips = require('./clips');
 const review = require('./review');
 const draft = require('./draft');   // 🔎 ChatGPT looks at its own cut before it is rendered (doc 289)
 const film = require('./film');   // 👀 the film ChatGPT watches before it plans and cuts (doc 284)
+const copy = require('./copy');   // 📥 reads any camera's clip and makes the small copy Gemini watches (doc 290)
 const links = require('./links');   // 🔗 video links: TikTok, Instagram, YouTube from a link, free (doc 260)
 
 const KEY = (process.env.EDITOR_KEY || '').trim();
@@ -243,6 +244,12 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
       const r = await clips.analyze(body);
+      return send(res, r.code, r.body);
+    }
+    if (req.method === 'POST' && (url.pathname === '/clips/copy' || url.pathname === '/clips/send')) {   // 📥 doc 290
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await (url.pathname === '/clips/copy' ? copy.make(body) : copy.send(body));
       return send(res, r.code, r.body);
     }
     if (req.method === 'POST' && url.pathname === '/review/copy') {   // a small copy of a finished edit for the self-review (doc 238)
