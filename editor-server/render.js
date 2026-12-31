@@ -341,13 +341,14 @@ async function download(url, file) {
 }
 
 async function probe(file) {
-  const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,color_transfer,duration:stream_tags=rotate:stream_side_data=rotation', '-of', 'json', file], 60000);
+  const out = await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,color_transfer,duration,avg_frame_rate:stream_tags=rotate:stream_side_data=rotation', '-of', 'json', file], 60000);
   const p = JSON.parse(out);
   const v = (p.streams || []).find((s) => s.codec_type === 'video');
   const a = (p.streams || []).find((s) => s.codec_type === 'audio');
   const dur = Number(p.format && p.format.duration) || Number(v && v.duration) || null;
   const rot = Math.abs(Number((v && v.tags && v.tags.rotate) || ((v && v.side_data_list || []).find((x) => x.rotation != null) || {}).rotation) || 0) % 180;
-  return { hasVideo: !!v, hasAudio: !!a, duration: dur, trc: v && v.color_transfer || null, width: v && (rot === 90 ? v.height : v.width), height: v && (rot === 90 ? v.width : v.height) };
+  const fr = String((v && v.avg_frame_rate) || '').split('/').map(Number), fps = fr[0] > 0 ? fr[0] / (fr[1] || 1) : null;
+  return { hasVideo: !!v, hasAudio: !!a, duration: dur, fps: fps && fps < 300 ? fps : null, trc: v && v.color_transfer || null, width: v && (rot === 90 ? v.height : v.width), height: v && (rot === 90 ? v.width : v.height) };
 }
 
 async function measureLufs(file) {
@@ -546,6 +547,17 @@ function captionEvents(words, look, font, size, y, total, W, H) {
   });
   return ev;
 }
+const lumaOf = (c) => { const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(c || '#FFFFFF')); return m ? 0.2126 * parseInt(m[1], 16) + 0.7152 * parseInt(m[2], 16) + 0.0722 * parseInt(m[3], 16) : 255; };
+// how much of the picture behind a text is as bright as the words (0 to 1), the worst of 5 moments
+async function brightBehind(file, b, at, dur, W, H) {
+  const x = Math.max(0, Math.min(W - 16, Math.round(b.x))), y = Math.max(0, Math.min(H - 16, Math.round(b.y))), w = Math.max(16, Math.min(W - x, Math.round(b.w))), h = Math.max(16, Math.min(H - y, Math.round(b.h)));
+  let worst = 0;
+  for (const q of [0.15, 0.35, 0.55, 0.75, 0.92]) {
+    const buf = await new Promise((ok) => execFile('ffmpeg', ['-v', 'error', '-ss', String(round(at + dur * q, 3)), '-i', file, '-frames:v', '1', '-vf', `crop=${w}:${h}:${x}:${y},scale=64:16,format=gray`, '-f', 'rawvideo', '-'], { timeout: 20000, encoding: 'buffer', maxBuffer: 1 << 20 }, (e, o) => ok(e ? null : o)));
+    if (buf && buf.length) { let n = 0; for (const v of buf) if (v > 165) n++; worst = Math.max(worst, n / buf.length); }
+  }
+  return worst;
+}
 // one on-screen text with an animation (typewriter, slide up, bounce, scale in) and/or a look (box, neon)
 function textEvent(o, lines, fsPx, W, H, x0, boxW, sw) {
   const st = o.style || {}, a = Number(o.start) || 0, b = a + (Number(o.duration) || 0);
@@ -561,12 +573,18 @@ function textEvent(o, lines, fsPx, W, H, x0, boxW, sw) {
   if (anim === 'slide_up') { move = `\\move(${cx},${cy + Math.round(H * 0.045)},${cx},${cy},0,260)`; extra = '\\fad(150,150)'; }
   else if (anim === 'bounce') extra += '\\fscx40\\fscy40\\t(0,170,\\fscx118\\fscy118)\\t(170,290,\\fscx94\\fscy94)\\t(290,370,\\fscx100\\fscy100)';
   else if (anim === 'scale_in') extra += '\\fscx0\\fscy0\\t(0,240,0.5,\\fscx100\\fscy100)';
+  else if (anim === 'fade') extra = `\\fad(${Math.min(300, Math.round(dur / 3))},${Math.min(300, Math.round(dur / 3))})`;
   let body = lines.map(assEsc).join('\\N');
   if (anim === 'typewriter') {   // one letter after another, about 45 ms each, finished within 1.4 s
     const chars = Array.from(lines.map(assEsc).join('\n')), cs = Math.max(15, Math.min(45, Math.floor(Math.min(1400, dur * 0.6) / Math.max(1, chars.length))));
     body = chars.map((ch, i) => ch === '\n' ? '\\N' : `{\\alpha&HFF&\\t(${i * cs},${i * cs + 1},\\alpha&H00&)}${ch}`).join('');
   }
   const ev = [{ a, b, layer: 2, style: box ? 'BX' : 'D', text: `{${tags}${move}${extra}}${body}` }];
+  if (st.shade > 0) {   // doc 292: two soft dark layers behind the words, no hard edge
+    const al = (x) => Math.round(255 * (1 - Math.min(1, x))).toString(16).padStart(2, '0').toUpperCase(), core = `\\an${an}\\fn${fam}\\fs${fs}\\c&H000000&\\3c&H000000&\\shad0`, txt = anim === 'typewriter' ? body : lines.map(assEsc).join('\\N');
+    ev.unshift({ a, b, layer: 0, text: `{${core}\\1a&H${al(st.shade * 0.4)}&\\3a&H${al(st.shade * 0.4)}&\\bord${Math.round(fs * 0.3)}\\blur${Math.round(fs * 0.42)}${move}${extra}}${txt}` },
+      { a, b, layer: 1, text: `{${core}\\1a&H${al(st.shade * 0.75)}&\\3a&H${al(st.shade * 0.75)}&\\bord${Math.max(3, Math.round(fs * 0.09))}\\blur${Math.max(3, Math.round(fs * 0.08))}${move}${extra}}${txt}` });
+  }
   if (neon) ev.unshift({ a, b, layer: 1, text: `{${tags.replace(/\\bord\d+/, '')}\\c&HF03CFF&\\bord${Math.round(fs / 7)}\\blur${Math.round(fs / 6)}${move}${extra}}${anim === 'typewriter' ? body : lines.map(assEsc).join('\\N')}` });
   return ev;
 }
@@ -746,11 +764,24 @@ async function processJob(j) {
       }
     }
     const fitAt = split ? 0 : vf.length - (lights && lights[k] ? 3 : 2);   // what comes before the fit (HDR) is shared with the pop-up
+    // 🐌 doc 292: a slowed shot needs more pictures than the camera filmed: they are drawn by following the movement (never two frames mixed: that showed the person twice)
+    const slowest = ramp ? Math.min(ramp.a, ramp.b) : sp, src_fps = Math.min(120, info.fps || 30), times = slowest < 1 ? Math.ceil(30 / slowest / src_fps - 0.15) : 1;
+    let vin = 0;
+    if (times > 1 && !rev && !split && !s.popup && s.type !== 'image' && info.duration) {
+      const need = ramp ? ramp.L : (d - fz) * sp, st = Math.max(0, Math.min(Number(s.startFromSeconds) || 0, info.duration - 0.2)), raw = path.join(dir, `slow${k}a.mkv`), fine = path.join(dir, `slow${k}b.mp4`);
+      try {
+        await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-ss', String(st), '-i', file, '-t', String(round(need + 0.15, 3)), '-map', '0:v:0', '-an', '-vf', [...vf, `fps=${round(src_fps, 3)}`, 'format=yuv420p'].join(','), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '6', raw], 300000);
+        const o = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'slow.py'), raw, fine, String(Math.min(8, times))], 600000)).trim().split('\n').pop());
+        if (!o.ok) throw new Error(o.error || 'no pictures');
+        args.push('-i', fine); vin = 1; vf.length = 0; j.slow = (j.slow || 0) + 1;
+      } catch (e) { j.warnings.push(`scene ${k + 1}: slow motion made with the camera's own pictures only (${String(e.message).slice(0, 80)})`); }
+      try { fs.unlinkSync(raw); } catch {}
+    }
     const timing = [];
     if (rev) timing.push('fps=30', 'format=yuv420p', 'reverse', 'setpts=PTS-STARTPTS');
     if (ramp) timing.push('setpts=PTS-STARTPTS', `setpts='(${ramp.L}/(${round(ramp.b - ramp.a, 4)}))*log((${ramp.a}+(${round(ramp.b - ramp.a, 4)})*T/${ramp.L})/${ramp.a})/TB'`);
     else if (sp !== 1 && !split) timing.push(`setpts=PTS/${round(sp, 4)}`);
-    timing.push(sp < 1 || (ramp && Math.min(ramp.a, ramp.b) < 1) ? 'framerate=fps=30' : 'fps=30', 'format=yuv420p');
+    timing.push('fps=30', 'format=yuv420p');
     if (fx.motion_blur) timing.push("tmix=frames=3:weights='1 2 1'");
     if (fz > 0) timing.push(`trim=duration=${round(d - fz, 3)}`, 'setpts=PTS-STARTPTS');
     timing.push(`tpad=stop_mode=clone:stop_duration=${d}`);
@@ -774,7 +805,7 @@ async function processJob(j) {
     if (fx.light) { if (LIB.LIGHTS[fx.light]) vf.push(LIB.LIGHTS[fx.light](W, H, d), 'setsar=1', 'format=yuv420p'); else j.warnings.push(`scene ${k + 1}: light "${String(fx.light).slice(0, 14)}" not known; left out`); }
     if (tin && !TDEF[tin.kind]) j.warnings.push(`scene ${k + 1}: transition "${String(tin.kind).slice(0, 12)}" not known; cut used`);
     vf.push(...transitionFx(tin && TDEF[tin.kind] ? tin : null, tnext, d, W, H, zf));
-    const nullIdx = split ? 2 : 1;
+    const nullIdx = split || vin ? 2 : 1;
     if (!audioFromClip) args.push('-f', 'lavfi', '-t', String(d), '-i', 'anullsrc=r=48000:cl=stereo');
     if (split) {   // before on top, after below: each half fills the width
       const half = `scale=${W}:${Math.round(H / 2)}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${Math.round(H / 2)},setsar=1`;
@@ -785,7 +816,7 @@ async function processJob(j) {
       const pre = vf.slice(0, fitAt), base = vf.slice(fitAt);
       args.push('-filter_complex', `[0:v]${pre.length ? pre.join(',') + ',' : ''}split=2[a][b];[a]${base.join(',')}[bg];[b]${pop.crop},${timing.join(',')},${pop.pad}[pp];[bg][pp]${pop.overlay},format=yuv420p[v]`,
         '-t', String(d), '-map', '[v]', '-map', audioFromClip ? '0:a:0' : `${nullIdx}:a:0`);
-    } else args.push('-t', String(d), '-map', '0:v:0', '-map', audioFromClip ? '0:a:0' : `${nullIdx}:a:0`, '-vf', vf.join(','));
+    } else args.push('-t', String(d), '-map', `${vin}:v:0`, '-map', audioFromClip ? '0:a:0' : `${nullIdx}:a:0`, '-vf', vf.join(','));
     // sound moments (doc 239): nativeGain in dB turns this clip's own sound up or down (-20 to +12)
     const ng = Math.max(-20, Math.min(12, Number(s.nativeGain) || 0));
     if (audioFromClip) args.push('-af', 'aresample=48000,aformat=channel_layouts=stereo' + (s.cleanVoice === true ? ',highpass=f=85,afftdn=nr=14:nf=-32:tn=1' : '') + (ng ? `,volume=${round(ng, 2)}dB` : '') + (sp !== 1 ? ',' + atempoChain(sp) : '') + (fz > 0 ? `,atrim=duration=${round(d - fz, 3)}` : '') + ',apad,afade=t=in:d=0.02');
@@ -882,6 +913,12 @@ async function processJob(j) {
     if (clean !== String(o.text || '').trim()) j.warnings.push('emoji left out of on-screen text');
     const lines = wrap(clean, maxChars);
     if (!lines.length) continue;
+    // 🔤 doc 292: white words on white clothes or a bright sky: looked at in the picture itself; then a soft dark shade goes behind them
+    if (st.strokeWidth === 0 && !st.background && !['box', 'neon'].includes(st.look) && lumaOf(st.color) > 150) {
+      const lhB = Math.round(fs_ * (Number(st.lineHeight) || 1.2)) * lines.length, wB = Math.min(boxW, Math.max(...lines.map((l) => l.length)) * fs_ * 0.66), xB = Math.round((Number(p.x) || 0) * W + (st.textAlign === 'left' ? 0 : st.textAlign === 'right' ? boxW - wB : (boxW - wB) / 2)), yB = Math.round((Number(p.y) || 0) * H + ((Number(p.height) || 0) * H - lhB) / 2);
+      const br = await brightBehind(joined, { x: xB, y: yB, w: wB, h: lhB }, Number(o.start) || 0, Number(o.duration) || 0, W, H).catch(() => 0);
+      if (br > 0.18) { j.shaded = (j.shaded || 0) + 1; assEv.push(...textEvent(Object.assign({}, o, { style: Object.assign({}, st, { shade: Math.min(1, 0.35 + br * 0.5) }) }), lines, fs_, W, H, Math.round((Number(p.x) || 0) * W), boxW, 0)); continue; }
+    }
     if (TEXT_ANIMS.has(st.animate) || st.look === 'box' || st.look === 'neon') {   // T4 part 2: drawn with libass
       const bgA = st.background ? ffColor(st.background, null) : null;
       assEv.push(...textEvent(o, lines, fs_, W, H, Math.round((Number(p.x) || 0) * W), boxW, st.strokeWidth !== undefined ? Math.max(0, Number(st.strokeWidth) || 0) : (bgA ? 0 : Math.max(3, Math.round(fs_ / 12)))));
@@ -922,10 +959,16 @@ async function processJob(j) {
   let idx = 1;
   if (c.music) {
     const m = c.music;
-    const mi = idx++;
-    if (m.loop) inputs.push('-stream_loop', '-1');
-    if (Number(m.trimStartSeconds) > 0) inputs.push('-ss', String(Number(m.trimStartSeconds)));
-    inputs.push('-i', files.get(m.audioUrl).file);
+    const mi = idx++, bedf = path.join(dir, 'bed.wav'), late = Math.max(0, Number(m.startAtSeconds) || 0), trim0 = Math.max(0, Number(m.trimStartSeconds) || 0), bt = m.beat || {};
+    let bed = null;   // 🎵 doc 292: the music is really heard from start to end
+    if (!m.loop) { try { const o = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'bed.py'), files.get(m.audioUrl).file, bedf, String(trim0), String(round(Math.max(1, total - late), 3)), String(Number(bt.bpm) || 0), bt.drop != null && isFinite(Number(bt.drop)) ? String(round(Number(bt.drop) + trim0 - late, 3)) : 'null'], 120000)).trim().split('\n').pop()); if (!o.ok) throw new Error(o.error); bed = o; (o.said || []).forEach((x) => j.warnings.push('music: ' + x)); }
+      catch (e) { j.warnings.push('music level not checked: ' + String(e.message).slice(0, 80)); } }
+    if (bed) inputs.push('-i', bedf);
+    else {
+      if (m.loop) inputs.push('-stream_loop', '-1');
+      if (trim0 > 0) inputs.push('-ss', String(trim0));
+      inputs.push('-i', files.get(m.audioUrl).file);
+    }
     const vol = m.volume !== undefined ? Number(m.volume) : 1;
     const delay = Math.round((Number(m.startAtSeconds) || 0) * 1000);
     // sound moments (doc 239): the music dips under the real sound (an engine rev, a crowd), with short fades, then comes back

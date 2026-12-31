@@ -13,6 +13,9 @@ import librosa
 def main():
     path = sys.argv[1]
     want = float(sys.argv[2]) if len(sys.argv) > 2 else 20.0
+    # doc 292: how much of the video plays before and after its big moment, so the drop chosen leaves enough song on both sides
+    need_b = float(sys.argv[3]) if len(sys.argv) > 4 else 0.0
+    need_a = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0
     y, sr = librosa.load(path, sr=22050, mono=True)
     dur = float(len(y) / sr)
     if dur < 3:
@@ -39,13 +42,28 @@ def main():
 
     # the drop: the biggest rise from the 2 s before to the 2 s after, not in the first 3 s
     win = int(2 * fps)
-    best_i, best_jump = None, 0.0
+    loud = float(np.percentile(rms, 85)) or 1e-6
+    heard = np.where(rms > loud * 0.15)[0]
+    song_end = float(t[heard[-1]]) if len(heard) else dur
+    cands = []
     for i in range(int(3 * fps), len(rms) - win):
         before = rms[max(0, i - win):i].mean()
         after = rms[i:i + win].mean()
-        jump = (after - before) / (before + 1e-6)
-        if jump > best_jump:
-            best_jump, best_i = float(jump), i
+        jump = float((after - before) / (before + 1e-6))
+        if jump <= 0:
+            continue
+        score = jump
+        if need_b or need_a:
+            at = float(t[i])
+            left = min(1.0, (song_end - at) / max(1.0, need_a))   # enough song after it
+            seg = rms[i:i + int(max(2.0, min(need_a, song_end - at)) * fps)]
+            full = float((seg > loud * 0.35).mean()) if len(seg) else 0.0   # and it stays full
+            early = 1.0 if at >= need_b - 0.3 else max(0.3, at / max(0.5, need_b))
+            score = min(jump, 1.5) * left ** 3 * full ** 2 * early * min(1.0, float(after) / loud + 0.2)
+        cands.append((score, i, jump))
+    best_i, best_jump, best_score = None, 0.0, 0.0
+    if cands:
+        best_score, best_i, best_jump = max(cands)
     drop_at = None
     if best_i is not None and best_jump > 0.25:
         drop_at = float(t[best_i])
@@ -78,6 +96,7 @@ def main():
         "beats": [round(b, 3) for b in beats],
         "drop_at": round(drop_at, 2) if drop_at is not None else None,
         "drop_strength": round(best_jump, 2),
+        "song_end": round(song_end, 2),
         "energy": energy,
         "best": {"start": round(start, 2), "end": round(end, 2),
                  "drop_in_window": round(drop_at - start, 2) if drop_at is not None else None},

@@ -36,8 +36,9 @@ async function analyzeOne(body) {
   const url = String((body && body.url) || '');
   if (!/^https:\/\/\S+$/.test(url) || url.length > 4096) return { code: 400, body: { ok: false, error: 'url must be an https link' } };
   const want = Math.max(5, Math.min(120, Number(body.seconds) || 20));
+  const sec = (x) => { const n = Number(x); return isFinite(n) && n > 0 ? Math.min(60, Math.round(n * 10) / 10) : 0; }, nb = sec(body.before), na = sec(body.after), extra = nb || na ? [String(nb), String(na)] : [];   // doc 292
   fs.mkdirSync(DIR, { recursive: true });
-  const key = crypto.createHash('sha1').update(url + '|' + want).digest('hex').slice(0, 20);
+  const key = crypto.createHash('sha1').update(url + '|' + want + (extra.length ? '|' + extra.join('|') : '')).digest('hex').slice(0, 20);
   const cache = path.join(DIR, key + '.json');
   const clip = body.clip === true;
   if (!clip) { try { return { code: 200, body: JSON.parse(fs.readFileSync(cache, 'utf8')) }; } catch {} }
@@ -52,8 +53,8 @@ async function analyzeOne(body) {
   if (!conv.ok) { try { fs.unlinkSync(wav); } catch {}
     return { code: 200, body: { ok: false, url, error: 'the link did not give a song (probably expired or a web page)' } }; }
   const env = { NUMBA_CACHE_DIR: path.join(WORK, 'numba-cache') };
-  let r = await run(path.join(VENV, 'bin/python'), [SCRIPT, wav, String(want)], 240000, env);
-  if (!r.ok) r = await run(path.join(VENV, 'bin/python'), [SCRIPT, wav, String(want)], 240000, env);   // one retry
+  let r = await run(path.join(VENV, 'bin/python'), [SCRIPT, wav, String(want), ...extra], 240000, env);
+  if (!r.ok) r = await run(path.join(VENV, 'bin/python'), [SCRIPT, wav, String(want), ...extra], 240000, env);   // one retry
   let out;
   try { out = JSON.parse(r.out.trim().split('\n').pop()); } catch { out = { ok: false, error: 'could not read the track: ' + (r.err || r.out).slice(0, 200) }; }
   out.url = url;
