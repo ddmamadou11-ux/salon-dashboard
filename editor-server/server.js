@@ -13,6 +13,7 @@ const music = require('./music');
 const voice = require('./voice');   // 🎤 the owner's voice (doc 253)
 const clips = require('./clips');
 const review = require('./review');
+const draft = require('./draft');   // 🔎 ChatGPT looks at its own cut before it is rendered (doc 289)
 const film = require('./film');   // 👀 the film ChatGPT watches before it plans and cuts (doc 284)
 const links = require('./links');   // 🔗 video links: TikTok, Instagram, YouTube from a link, free (doc 260)
 
@@ -228,6 +229,12 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req).catch((e) => ({ __err: e.message }));
       if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
       const r = await film.make(body);
+      return send(res, r.code, r.body);
+    }
+    if (req.method === 'POST' && url.pathname === '/clips/draft') {   // 🔎 the cut as picture sheets, next to the reference (doc 289)
+      const body = await readBody(req).catch((e) => ({ __err: e.message }));
+      if (body && body.__err) return send(res, 400, { ok: false, error: body.__err });
+      const r = await draft.make(body);
       return send(res, r.code, r.body);
     }
     const fm = url.pathname.match(/^\/clips\/film\/([a-f0-9]{16})\.mp4$/);
