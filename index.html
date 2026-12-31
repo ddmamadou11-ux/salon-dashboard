@@ -1165,6 +1165,7 @@ document.addEventListener('click', function(e){
     edRedraw(sl); return; }
   var eg = e.target.closest('[data-ednewgo]'); if (eg) { e.stopPropagation(); edNewGo(eg); return; }
   var ek = e.target.closest('[data-ednewpick]'); if (ek) { e.stopPropagation(); edNewPick(); return; }
+  var emr = e.target.closest('[data-ednewmore]'); if (emr) { e.stopPropagation(); edNewMore(emr.getAttribute('data-ednewmore')); return; }
   var erf = e.target.closest('[data-ednewref]'); if (erf) { e.stopPropagation(); edNewPick('ref'); return; }
   var elg = e.target.closest('[data-ednewlinkget]'); if (elg) { e.stopPropagation(); if (!elg.disabled) edNewLink(); return; }
   var elx = e.target.closest('[data-ednewlinkx]'); if (elx) { e.stopPropagation(); var nwl = edNew(); if (!nwl.up) { nwl.link = null; nwl.save = false; edRedraw(ST.pick); } return; }
@@ -1777,9 +1778,10 @@ function edNewFiles(list){
   var bad = [], files = [];
   Array.prototype.forEach.call(list, function(f){ var m = edMime(f); if (!m) bad.push(f.name + ' (not a video)'); else if (f.size > 500 * 1048576) bad.push(f.name + ' (over 500 MB)'); else if (f.size < 1000) bad.push(f.name + ' (empty)'); else files.push(f); });
   nw.files = nw.files.concat(files).slice(0, 12);
-  files.forEach(function(f){ if (f.edq != null) return; f.edq = 0; try {   // doc 286: small clips (WhatsApp copies) are said before the edit starts
-    var u = URL.createObjectURL(f), v = document.createElement('video'), end = function(){ URL.revokeObjectURL(u); v.removeAttribute('src'); }; v.preload = 'metadata'; v.muted = true;
-    v.onloadedmetadata = function(){ f.edq = Math.min(v.videoWidth || 0, v.videoHeight || 0) || 0; end(); if (f.edq && f.edq < 1000) edRedraw(ST.pick); }; v.onerror = end; v.src = u; } catch (e) {} });
+  var probe = files.filter(function(f){ return f.edq == null; }); (function one(){   // doc 286: small clips (WhatsApp copies) are said before the edit starts; one video at a time (doc 290: phones run out of memory)
+    var f = probe.shift(); if (!f) return; f.edq = 0; try {
+    var u = URL.createObjectURL(f), v = document.createElement('video'), t, end = function(){ if (!u) return; clearTimeout(t); URL.revokeObjectURL(u); u = ''; v.removeAttribute('src'); one(); }; v.preload = 'metadata'; v.muted = true; t = setTimeout(end, 5000);
+    v.onloadedmetadata = function(){ f.edq = Math.min(v.videoWidth || 0, v.videoHeight || 0) || 0; end(); if (f.edq && f.edq < 1000) edRedraw(ST.pick); }; v.onerror = end; v.src = u; } catch (e) {} })();
   if (bad.length) stToast('Left out: ' + bad.slice(0, 3).join(', ') + (bad.length > 3 ? '…' : ''), true);
   else if (files.length && nw.files.length === 12) stToast('12 clips at most.');
   edRedraw(ST.pick);
@@ -1828,10 +1830,12 @@ function edTplRemove(b){
 function edNewClear(){ var nw = edNew(); if (nw.up) return; nw.files = []; edRedraw(ST.pick); }
 function edNewCard(d){
   var nw = edNew(), up = nw.up;
-  var h = '<div class="card st ednarrow"><div class="hrow"><div class="h2">🎬 New edit</div>' + (up ? pill('Uploading…', 'warn') : '') + '</div>';
+  var h = '<div class="card st ednarrow"><div class="hrow"><div class="h2">🎬 New edit</div>' + (up ? pill(up.ask ? 'Something is missing' : 'Uploading…', 'warn') : '') + '</div>';
   if (up) {
-    h += up.files.map(function(f, i){ var p = up.pct[i] || 0; return '<div class="ednf"><span>' + (nw.ref === f ? '🎞 ' : '') + esc(f.name) + '</span><span>' + (up.done[i] === true ? '✅' : up.done[i] === false ? '❌' : p + '%') + '</span></div><div class="edbar"><i style="width:' + p + '%"></i></div>'; }).join('') +
-      '<div class="muted">Keep this page open until the upload finishes.</div><button class="sgo" data-ednewstop="1">Stop</button>';
+    h += up.files.map(function(f, i){ var p = up.pct[i] || 0; return '<div class="ednf"><span>' + (nw.ref === f ? '🎞 ' : '') + esc(f.name) + '</span><span>' + (up.done[i] === true ? '✅' : up.done[i] === false ? '❌' : p + '%') + '</span></div><div class="edbar"><i style="width:' + p + '%"></i></div>' + ((up.why || [])[i] ? '<div class="muted">⚠️ ' + esc(up.why[i]) + '</div>' : (up.note || [])[i] ? '<div class="muted">📶 ' + esc(up.note[i]) + '</div>' : ''); }).join('');
+    if (up.ask) { var okN = up.done.slice(0, up.clipsN).filter(function(x){ return x === true; }).length;   // doc 290: say it, never leave a clip out silently
+      h += '<button class="sgo pri" data-ednewmore="again">🔁 Send the missing ones again</button>' + (okN ? '<button class="sgo" data-ednewmore="without">🎬 Edit without them</button>' : '') + '<button class="sgo" data-ednewmore="cancel">Cancel</button>'; }
+    else h += '<div class="muted">Keep this page open until the upload finishes. If the connection drops, it goes on by itself.</div><button class="sgo" data-ednewstop="1">Stop</button>';
   } else {
     var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
     h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button>';
@@ -1857,15 +1861,67 @@ function edNewCard(d){
   }
   return h + '</div>';
 }
-function edPut(u, f, mime, on){   // one clip straight into the private storage, with its progress
+// doc 290: big clips go up in 6 MB pieces: a lost signal, a locked phone or another app only pauses the upload, it goes on where it stopped
+var EDCHUNK = 6 * 1048576, EDWAIT = [1000, 2000, 4000, 8000, 15000, 20000, 30000, 30000];
+function edReq(up, m, u, h, body, on){   // one request; never fails: {s: status (0 = the connection broke), h: header reader, t: answer}
   return new Promise(function(ok){
-    var x = new XMLHttpRequest(); edNew().up.xhr = x;
-    x.open('PUT', u); x.setRequestHeader('Content-Type', mime); x.setRequestHeader('x-upsert', 'true');
-    x.upload.onprogress = function(e){ if (e.lengthComputable) on(Math.round(100 * e.loaded / e.total)); };
-    x.onload = function(){ ok(x.status >= 200 && x.status < 300); }; x.onerror = x.onabort = function(){ ok(false); };
-    x.send(f);
+    var x = new XMLHttpRequest(), last = Date.now(), all = !body, w; up.xhr = x;
+    var end = function(s){ clearInterval(w); ok({ s: s, h: function(n){ try { return x.getResponseHeader(n); } catch (e) { return null; } }, t: String(x.responseText || '').slice(0, 400) }); };
+    x.open(m, u); Object.keys(h).forEach(function(k){ x.setRequestHeader(k, h[k]); });
+    x.upload.onprogress = function(e){ last = Date.now(); if (on) on(e.loaded); }; x.upload.onload = function(){ last = Date.now(); all = true; };
+    x.onload = function(){ end(x.status); }; x.onerror = x.onabort = function(){ end(0); };
+    w = setInterval(function(){ if (Date.now() - last > (all ? 180000 : 45000)) x.abort(); }, 3000);   // nothing moved: the line is dead, try again
+    x.send(body || null);
   });
 }
+function edPause(up, ms){   // waits, and as long as the phone is locked, on another app or without signal
+  return new Promise(function(ok){ var t0 = Date.now(), g = function(){ if (up.stop) return ok(); if (Date.now() - t0 >= ms && !document.hidden && navigator.onLine !== false) return ok(); setTimeout(g, 400); }; g(); });
+}
+function edWhy(r){   // the real reason, in plain words
+  if (r.s === 413 || /too large|maximum allowed size/i.test(r.t)) return 'the storage says this file is too big';
+  if (r.s === 415 || /mime|not supported/i.test(r.t)) return 'the storage does not take this kind of video';
+  if (/expired|signature|jwt/i.test(r.t) || r.s === 401 || r.s === 403) return 'the upload took more than 2 hours, start again';
+  if (!r.s) return navigator.onLine === false ? 'no internet connection' : 'the connection was lost several times';
+  return 'the storage answered with error ' + r.s;
+}
+function edGone(f){ return f.slice(0, 16).arrayBuffer().then(function(){ return false; }, function(){ return true; }); }   // the phone can take a chosen file back
+function edPut(up, u, f, mime, on, say){   // one clip into the private storage -> {ok, why}
+  var m = String(u).match(/^(https?:\/\/[^\/]+)\/storage\/v1\/object\/upload\/sign\/([^\/]+)\/([^?]+)\?(?:.*&)?token=([^&]+)/), size = f.size, fails = 0, begun = 0, dead = 0;
+  var dup = function(r){ return r.s === 409 && /exist|duplicate/i.test(r.t); }, good = function(r){ return r.s >= 200 && r.s < 300; }, soft = function(r){ return !r.s || r.s >= 500 || r.s === 408 || r.s === 409 || r.s === 423 || r.s === 429; };
+  var bad = function(r){ return edGone(f).then(function(g){ return { ok: false, why: g ? 'the phone closed this file, choose it again' : edWhy(r) }; }); };
+  var again = function(r, go){ if (up.stop) return { ok: false, why: 'stopped' }; if (!soft(r) || fails >= EDWAIT.length) return bad(r); say('connection lost, trying again…'); return edPause(up, EDWAIT[fails++]).then(function(){ if (up.stop) return { ok: false, why: 'stopped' }; return go(); }); };
+  var whole = function(){ return edReq(up, 'PUT', u, { 'Content-Type': mime, 'x-upsert': 'true' }, f, function(n){ on(n); }).then(function(r){ if (good(r) || (fails && dup(r))) return { ok: true }; if (dup(r)) return bad(r); return again(r, whole); }); };
+  var plain = function(){ fails = 0; on(0); return whole(); };   // pieces do not work here: the old way, in one go
+  if (!m || size <= EDCHUNK) return whole();
+  var sig = { 'Tus-Resumable': '1.0.0', 'x-signature': decodeURIComponent(m[4]) }, H = function(o){ return Object.assign({}, sig, o || {}); }, b64 = function(t){ return btoa(unescape(encodeURIComponent(t))); }, base = m[1] + '/storage/v1/upload/resumable/sign', at = '';
+  var open = function(){
+    return edReq(up, 'POST', base, H({ 'Upload-Length': String(size), 'x-upsert': 'true', 'Upload-Metadata': 'bucketName ' + b64(m[2]) + ',objectName ' + b64(decodeURIComponent(m[3])) + ',contentType ' + b64(mime) }), null).then(function(r){
+      var loc = r.h('Location') || '';
+      if (good(r) && loc) { at = /\/upload\/resumable\/sign\//.test(loc) ? base + '/' + loc.split('/upload/resumable/sign/').pop() : new URL(loc, base).href; begun++; return piece(0); }
+      if (dup(r) && begun) return { ok: true };   // the last piece had arrived, only its answer was lost
+      if (r.s === 413) return bad(r);
+      if (up.stop) return again(r, open);
+      return soft(r) && !dup(r) && (r.s || navigator.onLine === false || document.hidden || ++dead < 3) ? again(r, open) : plain(); }); };
+  var piece = function(off){
+    if (off >= size) return { ok: true };
+    var end = Math.min(size, off + EDCHUNK);
+    return edReq(up, 'PATCH', at, H({ 'Upload-Offset': String(off), 'Content-Type': 'application/offset+octet-stream' }), f.slice(off, end), function(n){ on(Math.min(size, off + n)); }).then(function(r){
+      if (good(r)) { fails = 0; say(''); var n = Number(r.h('Upload-Offset')); return piece(n > off && n <= size ? n : end); }
+      if (soft(r)) return off === 0 && fails >= 3 && !up.stop && navigator.onLine !== false ? plain() : again(r, where);
+      return r.s === 404 || r.s === 410 ? (begun < 3 ? open() : plain()) : off === 0 && r.s !== 413 ? plain() : bad(r); }); };
+  var where = function(){   // how much did the storage really get?
+    return edReq(up, 'HEAD', at, H(), null).then(function(r){ var n = r.h('Upload-Offset');
+      if (good(r) && n != null && isFinite(Number(n))) return piece(Number(n));
+      if (soft(r)) return again(r, where);
+      return begun < 3 ? open() : plain(); }); };
+  return open();
+}
+function edAwake(yes){   // the screen stays on while clips upload (when the phone allows it), and a swipe does not close the window
+  var T = window.Telegram && window.Telegram.WebApp;
+  try { if (T) { T[yes ? 'enableClosingConfirmation' : 'disableClosingConfirmation'](); T[yes ? 'disableVerticalSwipes' : 'enableVerticalSwipes'](); } } catch (e) {}
+  ED.awake = yes; try { if (yes && navigator.wakeLock) navigator.wakeLock.request('screen').then(function(l){ if (ED.awake) ED.lock = l; else l.release(); }, function(){}); else if (!yes && ED.lock) { ED.lock.release(); ED.lock = null; } } catch (e) {}
+}
+document.addEventListener('visibilitychange', function(){ if (typeof ED === 'object' && ED.awake && !document.hidden) edAwake(true); });
 function edNewGo(sure){
   var slug = ST.pick, nw = edNew(); if (!slug || nw.up || ED.busy[slug]) return;
   if (!nw.files.length) return stToast('Choose the clips first.', true);
@@ -1880,19 +1936,32 @@ function edNewGo(sure){
     nw.up = { files: files, pct: [], done: [], stop: false }; ED.busy[slug] = true; edRedraw(slug);
     edPost({ act: 'new_start', slug: slug, args: args }).then(function(r){
       if (!(r && r.ok && r.project_id && (r.uploads || []).length === files.length)) { nw.up = null; return edAnswer(slug, r && r.ok ? { ok: false, msg: 'The upload links did not come back. Nothing was sent.', data: r.data } : r); }
-      var pid = r.project_id, i = 0;
-      (function next(){
-        if (nw.up.stop) return edPost({ act: 'new_cancel', slug: slug, args: { project_id: pid } }).then(function(r2){ nw.up = null; edAnswer(slug, r2); });
-        if (i >= files.length) {
-          var n = nw.up.done.slice(0, clipsN).filter(function(x){ return x === true; }).length;
-          if (!n) return edPost({ act: 'new_cancel', slug: slug, args: { project_id: pid } }).then(function(){ nw.up = null; edAnswer(slug, { ok: false, msg: 'No clip could be uploaded. Check your connection and try again.', data: (ED.d[slug] || {}).d }); });
-          return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ nw.up = null; if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.link = null; nw.linkUrl = ''; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; if (ED.view === 'new') { ED.view = 'videos'; ED.vid = ''; } } edAnswer(slug, r3); });
-        }
-        var k = i++;
-        edPut(r.uploads[k].put_url, files[k], meta[k].mime, function(p){ if (p - (nw.up.pct[k] || 0) >= 4 || p === 100) { nw.up.pct[k] = p; edRedraw(slug); } }).then(function(ok){ nw.up.done[k] = ok; nw.up.pct[k] = ok ? 100 : (nw.up.pct[k] || 0); edRedraw(slug); next(); });
-      })();
+      nw.up.pid = r.project_id; nw.up.clipsN = clipsN; nw.up.links = r.uploads; nw.up.meta = meta; nw.up.why = []; nw.up.note = []; edNewSend(slug, nw);
     });
   });
+}
+function edNewSend(slug, nw){   // uploads what is not there yet, then starts the edit; a clip that did not arrive is said, never left out silently
+  var up = nw.up, pid = up.pid, i = 0; up.ask = false; edAwake(true);
+  var over = function(){ nw.up = null; edAwake(false); };
+  (function next(){
+    if (up.stop) return edPost({ act: 'new_cancel', slug: slug, args: { project_id: pid } }).then(function(r2){ over(); edAnswer(slug, r2); });
+    while (i < up.files.length && up.done[i] === true) i++;
+    if (i >= up.files.length) {
+      if (up.files.some(function(f, k){ return up.done[k] !== true; }) && !up.without) { edAwake(false); up.ask = true; edRedraw(slug); stToast('Not everything was uploaded. Look at the reason and choose what to do.', true); return; }
+      var tries = 0, begin = function(){ return edPost({ act: 'new_go', slug: slug, args: { project_id: pid } }).then(function(r3){ return r3 && !r3.ok && r3.error === 'network' && ++tries < 6 ? edPause(up, 3000).then(begin) : r3; }); };
+      return begin().then(function(r3){ over(); if (r3 && r3.ok) { nw.files = []; nw.title = ''; nw.wish = ''; nw.ref = null; nw.link = null; nw.linkUrl = ''; nw.save = false; nw.saveName = ''; nw.tpl = ''; nw.music = 'auto'; if (ED.view === 'new') { ED.view = 'videos'; ED.vid = ''; } } edAnswer(slug, r3); });
+    }
+    var k = i++; up.done[k] = null; up.why[k] = ''; up.note[k] = '';
+    edPut(up, up.links[k].put_url, up.files[k], up.meta[k].mime, function(n){ var p = Math.min(100, Math.round(100 * n / Math.max(1, up.files[k].size))); if (Math.abs(p - (up.pct[k] || 0)) >= 2 || (p === 100 && up.pct[k] !== 100)) { up.pct[k] = p; edRedraw(slug); } }, function(t){ if (up.note[k] !== t) { up.note[k] = t; edRedraw(slug); } })
+      .then(function(r){ return r; }, function(e){ return { ok: false, why: 'the page had a problem (' + String(e && e.message || e).slice(0, 80) + ')' }; })
+      .then(function(r){ up.done[k] = !!r.ok; up.note[k] = ''; up.why[k] = r.ok ? '' : r.why; up.pct[k] = r.ok ? 100 : (up.pct[k] || 0); edRedraw(slug); next(); });
+  })();
+}
+function edNewMore(what){   // the buttons shown when something did not arrive
+  var slug = ST.pick, nw = edNew(), up = nw.up; if (!slug || !up || !up.ask) return;
+  if (what === 'again') { up.without = false; up.files.forEach(function(f, k){ if (up.done[k] !== true) up.pct[k] = 0; }); edNewSend(slug, nw); edRedraw(slug); }
+  else if (what === 'without') { up.without = true; up.files.forEach(function(f, k){ if (up.done[k] !== true) up.done[k] = true; }); edNewSend(slug, nw); edRedraw(slug); }
+  else { up.stop = true; EV.watch = false; edNewSend(slug, nw); }
 }
 function edNewStop(){ var nw = edNew(); if (!nw.up) return; stAsk('Stop the upload? Nothing will be edited.', function(){ nw.up.stop = true; EV.watch = false; if (nw.up.xhr) nw.up.xhr.abort(); }); }
 function edCut(t, n){ t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; var c = t.slice(0, n - 1), i = c.lastIndexOf(' '); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[\s,;:.\-–]+$/, '') + '…'; }
