@@ -608,6 +608,23 @@ function pointerEvents(pt, W, H) {
   }
   return ev;
 }
+// doc 295: where a part (a face, the braids) really is in the finished picture, also inside a close-up; x, y, w, h from 0 to 1
+function seenAt(box, info, W, H, zoom, cz, layout) {
+  const sw = Number(info && info.width), sh = Number(info && info.height); if (!isBox(box) || !(sw > 0) || !(sh > 0)) return null;
+  if (!cz) { const r = boxRect(box, sw, sh, W, H, layout); return { x: (r.cx - r.rw / 2) / W, y: (r.cy - r.rh / 2) / H, w: r.rw / W, h: r.rh / H }; }
+  const f0 = Math.max(W / sw, H / sh), ox = (sw * f0 - W) / 2, oy = (sh * f0 - H) / 2, Z = cz.Z, zw = W * Z, zh = H * Z, fb = isBox(zoom.focus) ? zoom.focus : null, high = zoom.part === 'detail' ? 0.5 : zoom.part === 'body' ? 0.3 : 0.42;
+  const cx = fb ? (fb[1] + fb[3]) / 2000 : 0.5, cy = fb ? (fb[0] + fb[2]) / 2000 : 0.3, left = Math.max(0, Math.min(zw - W, (cx * sw * f0 - ox) * Z - W / 2)), top = Math.max(0, Math.min(zh - H, (cy * sh * f0 - oy) * Z - H * high));
+  const X = (v) => (((v / 1000) * sw * f0 - ox) * Z - left) / W, Y = (v) => (((v / 1000) * sh * f0 - oy) * Z - top) / H;
+  return { x: X(box[1]), y: Y(box[0]), w: X(box[3]) - X(box[1]), h: Y(box[2]) - Y(box[0]) };
+}
+// a text never sits on a face (or on the thing a close-up shows) when there is a free place
+function textPlace(p, hT, a, b, keep) {
+  const R = keep.filter((r) => r.a < b - 0.05 && r.b > a + 0.05); if (!R.length) return null;
+  const wT = 0.72, hit = (c) => R.reduce((m, r) => { const ix = Math.max(0, Math.min(0.5 + wT / 2, r.x + r.w) - Math.max(0.5 - wT / 2, r.x)), iy = Math.max(0, Math.min(c + hT / 2, r.y + r.h) - Math.max(c - hT / 2, r.y)); return m + (ix * iy) / (wT * hT) * r.k * Math.min(1, (r.b - r.a) / Math.max(0.3, b - a)); }, 0);
+  const now = p.y + p.h / 2, h0 = hit(now); if (h0 < 0.06) return null;
+  const best = [0.72, 0.16, 0.64, 0.24, 0.78].map((c, i) => [hit(c) + i * 0.012, c]).sort((x, y) => x[0] - y[0])[0];
+  return best[0] < h0 - 0.05 ? best[1] - p.h / 2 : null;
+}
 function boxRect(box, sw, sh, W, H, layout) {
   const f = layout === 'fit' || layout === 'blur_fill' ? Math.min(W / sw, H / sh) : Math.max(W / sw, H / sh), c = boxIn(box, sw, sh, W, H, layout);
   return { cx: c.fx * W, cy: c.fy * H, rw: ((box[3] - box[1]) / 1000) * sw * f, rh: ((box[2] - box[0]) / 1000) * sh * f };
@@ -673,7 +690,7 @@ async function processJob(j) {
   // 1b. R4 (doc 273): the light of every shot, measured before cutting
   let lights = null;
   if (c.light === true) {
-    const at = [], spec = { dir, scenes: [] };
+    const at = [], spec = { dir, scenes: [], level: Number(c.level) >= 1 ? 1 : undefined };
     scenes.forEach((s, k) => { if (s._keep || s._file) return; const f = files.get(s.source); if (s.type === 'image' || s.split || !f.info.duration) return; const sp0 = Math.max(0.25, Math.min(4, Number(s.speed) || 1));
       at.push(k); spec.scenes.push({ file: f.file, start: Number(s.startFromSeconds) || 0, dur: round(s.duration * sp0, 3), pre: f.info.trc && HDR_TRC.has(f.info.trc) ? hdrFilter(f.info.trc) : null, box: s.light && isBox(s.light.box) ? s.light.box : null, at: Number(s.light && s.light.box_at) || 0, who: String((s.light && s.light.who) || '') }); });
     if (at.length) { const sf = path.join(dir, 'light.json'); fs.writeFileSync(sf, JSON.stringify(spec));
@@ -683,7 +700,7 @@ async function processJob(j) {
   }
 
   // 2. one clean piece per scene (same size, frame rate and sound format)
-  const pieces = [], pointers = [];
+  const pieces = [], pointers = [], keepClear = [];
   let sceneAt = 0;
   for (let k = 0; k < scenes.length; k++) {
     const s = scenes[k];
@@ -750,6 +767,8 @@ async function processJob(j) {
         if (cz.limited) j.warnings.push(`scene ${k + 1}: close-up kept at ${round(cz.Z, 2)}× (more would be blurry)`);
       }
       vf.push(cz ? cz.filter : fitFilter(s.layout, W, H), 'setsar=1');
+      const faceB = s.light && isBox(s.light.box) ? s.light.box : cz && s.zoom.part !== 'detail' && isBox(s.zoom.focus) ? s.zoom.focus : null, fr = faceB && seenAt(faceB, info, W, H, s.zoom, cz, s.layout), tr = cz && s.zoom.part === 'detail' && isBox(s.zoom.focus) ? seenAt(s.zoom.focus, info, W, H, s.zoom, cz, s.layout) : null;
+      if (fr) keepClear.push(Object.assign(fr, { a: sceneAt, b: sceneAt + d, k: 1 })); if (tr) keepClear.push(Object.assign(tr, { a: sceneAt, b: sceneAt + d, k: 0.6 }));
       if (L0) {
         const bx = s.light && isBox(s.light.box) ? s.light.box : null;
         if (cz && s.zoom.part === 'face') lt = { x: '0.5', y: '0.4', h: 0.3 };
@@ -839,14 +858,15 @@ async function processJob(j) {
 
   // R4 (doc 272): bring the light and the tint of our clips near the owner's reference (one colour table per clip, applied under the text)
   const matchF = [];
-  if (c.fx && c.fx.match && Array.isArray(c.fx.match.L)) {
+  const level = Math.max(0, Math.min(1, Number(c.level) || 0));   // doc 295: no reference: every shot is corrected toward good light, the whites protected
+  if ((c.fx && c.fx.match && Array.isArray(c.fx.match.L)) || level > 0) {
     setStep(j, 'colours', 76);
     const items = scenes.map((s, i) => ({ k: i, out: path.join(dir, `match${i}.cube`), files: [pieces[i]] }));   // one table per shot: the sun side and the shade side of a street differ
     const spec = path.join(dir, 'match.json');
-    fs.writeFileSync(spec, JSON.stringify({ ref: c.fx.match, items: items.map(({ out, files: f }) => ({ out, files: f })) }));
+    fs.writeFileSync(spec, JSON.stringify({ ref: c.fx && c.fx.match && Array.isArray(c.fx.match.L) ? c.fx.match : null, level: c.fx && c.fx.match && Array.isArray(c.fx.match.L) ? undefined : level, items: items.map(({ out, files: f }) => ({ out, files: f })) }));
     let res = null;
     try { res = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'clips.py'), '--grade', spec], 300000)).trim().split('\n').pop()); } catch (e) { res = { ok: false, error: e.message }; }
-    if (!res || !res.ok) j.warnings.push('colours not matched to the reference: ' + String((res && res.error) || 'no answer').slice(0, 100));
+    if (!res || !res.ok) j.warnings.push((level > 0 ? 'light not corrected: ' : 'colours not matched to the reference: ') + String((res && res.error) || 'no answer').slice(0, 100));
     else items.forEach((it, i) => {
       if (!res.done[i] || !fs.existsSync(it.out)) return;
       let t0 = 0; const on = [];
@@ -909,6 +929,7 @@ async function processJob(j) {
     const fs_ = Math.max(floor, Math.round(Number(st.fontSize) || W * 0.06));
     const boxW = Math.max(0.1, Number(p.width) || 0.9) * W;
     const maxChars = Math.max(4, Math.floor((boxW * 0.95) / (fs_ * 0.58)));
+    if (!o.fixed && !/^(BEFORE|AFTER)$/.test(String(o.text || '')) && keepClear.length && (c.overlays || []).includes(o)) { const g = textPlace({ y: Number(p.y) || 0, h: Number(p.height) || 0.1 }, Math.max(0.07, (Number(p.height) || 0.1) * 0.8), Number(o.start) || 0, (Number(o.start) || 0) + (Number(o.duration) || 0), keepClear); if (g != null) { p.y = Math.round(g * 1000) / 1000; j.moved_text = (j.moved_text || 0) + 1; } }
     const clean = String(o.text || '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/[ \t]+/g, ' ').trim();
     if (clean !== String(o.text || '').trim()) j.warnings.push('emoji left out of on-screen text');
     const lines = wrap(clean, maxChars);

@@ -331,6 +331,23 @@ def make_cube(src, ref, path, size=25):
         f.write(f'LUT_3D_SIZE {size}\n' + '\n'.join('%.5f %.5f %.5f' % tuple(v) for v in out.reshape(-1, 3)) + '\n')
 
 
+def level_ref(own, whole, k):
+    """doc 295: what a well-lit version of this shot looks like: clear middle, deep but open shadows, whites that never burn, half of the colour cast gone. No reference video needed."""
+    L = [float(v) for v in own['L']]
+    goal = min(0.70, max(0.62, 0.5 * whole['L'][3] + 0.34))           # the shots of one video meet in the middle
+    mid = max(-0.07, min(0.085, (goal - L[3]) * 0.75))
+    top = max(-0.06, min(0.05, 0.95 - L[6]))                           # a grey white gets clean, a burning one comes down
+    low = max(-0.07, min(0.02, 0.15 - L[0])) if L[0] > 0.15 else 0.0
+    face = max(0.0, min(0.085, (0.56 - L[2]) * 0.62))                   # where dark and brown skin lives: always opened, never darkened
+    hair = max(0.0, min(0.035, (0.36 - L[1]) * 0.3))
+    d = [low * 0.55, low * 0.15 + hair, face, max(mid, -0.03) + 0.012, mid * 0.6 + top * 0.35, mid * 0.2 + top * 0.8, top]
+    out = [v + x * k / 0.7 for v, x in zip(L, d)]                      # make_cube goes 70 % of the way
+    for i in range(1, 7):
+        out[i] = max(out[i], out[i - 1] + 0.01)
+    return {'L': [min(0.965, v) if i >= 5 else v for i, v in enumerate(out)], 'chroma': own['chroma'] * (1 + 0.3 * k) if own['chroma'] < 0.1 else own['chroma'],
+            'tint': [[t[0] * (1 - 0.5 * k), t[1] * (1 - 0.45 * k), t[2]] for t in own['tint']]}
+
+
 def grade(spec_file):
     """--grade spec.json: {ref, items:[{file, out}]} → one .cube per shot; mostly the whole video's light, partly the shot's own, so shots stay alike"""
     spec = json.load(open(spec_file))
@@ -356,9 +373,12 @@ def grade(spec_file):
         own = color_stats(p)
         mix = {'L': [0.3 * x + 0.7 * y for x, y in zip(own['L'], whole['L'])], 'chroma': 0.3 * own['chroma'] + 0.7 * whole['chroma'],
                'tint': [[(x[0] + y[0]) / 2, (x[1] + y[1]) / 2, x[2]] if x[2] and y[2] else (x if x[2] else y) for x, y in zip(own['tint'], whole['tint'])]}
-        make_cube(mix, spec['ref'], it['out'])
+        if spec.get('level'):
+            make_cube(own, level_ref(own, whole, float(spec['level'])), it['out'])
+        else:
+            make_cube(mix, spec['ref'], it['out'])
         done.append(True)
-    return {'ok': True, 'done': done, 'gap_before': color_gap(whole, spec['ref'])}
+    return {'ok': True, 'done': done, 'gap_before': color_gap(whole, spec['ref']) if spec.get('ref') else None}
 
 
 def light(spec_file):
@@ -407,6 +427,8 @@ def light(spec_file):
             need = max(0.0, min(0.14, (goal - f) * 0.8))   # most of the way, not all: a shot in the shade stays a shot in the shade
         elif r['med'] is not None:   # nobody to compare with: only help a shot clearly darker than the rest, a little
             need = max(0.0, min(0.08, (usual - r['med'] - 0.05) * 0.6))
+        if f is not None and spec.get('level'):   # doc 295: the owner asked for better light: a face in the shade opens a little even when every shot is like that
+            need = max(need, min(0.055, (0.5 - f) * 0.5) * float(spec['level']))
         o = {'face': f and round(f, 3), 'goal': goal and round(goal, 3), 'med': r['med'] and round(r['med'], 3), 'need': round(need, 3)}
         if need >= 0.03:
             c = f if f is not None else max(0.2, r['med'] - 0.05)
