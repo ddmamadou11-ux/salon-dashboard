@@ -36,6 +36,16 @@ def probe(path):
     return dur, w, h
 
 
+def jumps(path):
+    """doc 296: a long video shortened on the phone carries the places where it jumps ahead ("jumps:6.00@25 …", second here @ second in the long video)."""
+    try:
+        out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'json', path], capture_output=True, text=True, timeout=60).stdout
+        c = str(((json.loads(out or '{}').get('format') or {}).get('tags') or {}).get('comment') or '')
+        return [[float(a), float(b)] for a, b in (x.split('@') for x in c[6:].split())][:200] if c.startswith('jumps:') else []
+    except Exception:
+        return []
+
+
 def frames(path, w, h):
     hh = max(2, int(round(W * h / max(w, 1) / 2)) * 2)
     cmd = ['ffmpeg', '-v', 'error', '-i', path, '-an', '-vf', f'fps={FPS},scale={W}:{hh},format=gray',
@@ -605,6 +615,10 @@ def main():
             if not scenes or t - scenes[-1] > 0.5:
                 scenes.append(t)
 
+    jm = jumps(path)   # the exact places win over the ones seen in the picture
+    if jm:
+        scenes = sorted([t for t in scenes if all(abs(t - j[0]) > 0.4 for j in jm)] + [round(j[0], 2) for j in jm])
+
     # per half second
     step = 0.5
     bins = int(np.ceil(dur / step))
@@ -649,7 +663,7 @@ def main():
     print(json.dumps({
         'ok': True, 'seconds': round(dur, 2), 'width': w, 'height': h,
         'vertical': h >= w, 'has_sound': bool(len(y)) and float(peak) > 0.003,
-        'step': step, 'rows': rows, 'scenes': scenes, 'sound_hits': hits[:20], 'dead_start': round(dead, 1),
+        'step': step, 'rows': rows, 'scenes': scenes, 'jumps': jm, 'sound_hits': hits[:20], 'dead_start': round(dead, 1),
         'blurry': blurry, 'dark': dark, 'shaky': shaky,
         'best_moves': sorted(r['t'] for r in best),
         **({'effects': effects(path, w, h)} if '--effects' in sys.argv[2:] else {}),
