@@ -1146,6 +1146,7 @@ document.addEventListener('click', function(e){
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
   var eq = e.target.closest('[data-edpost]'); if (eq) { e.stopPropagation(); edSendPost(eq); return; }
   var elt = e.target.closest('[data-edlinktest]'); if (elt) { e.stopPropagation(); if (!elt.disabled) edLinkTest(elt); return; }
+  if (e.target.closest('[data-edprepx]')) { e.stopPropagation(); ED.picking = false; edPrepOff(); edNew().pickNote = ''; edRedraw(ST.pick); return; }
   var ew = e.target.closest('[data-eddl]'); if (ew) { e.stopPropagation(); edDownload(ew.getAttribute('data-eddl'), ew.getAttribute('data-name')); return; }
   var eo = e.target.closest('[data-edopen]'); if (eo) { e.stopPropagation(); ED.open = ED.open === eo.getAttribute('data-edopen') ? '' : eo.getAttribute('data-edopen'); ED.draft = ''; ED.chgMusic = ''; stDraw(); var ta = document.getElementById('edtxt'); if (ta) ta.focus(); return; }
   var ec = e.target.closest('[data-edchip]'); if (ec) { e.stopPropagation(); var tx = document.getElementById('edtxt'); if (tx) { tx.value = (tx.value ? tx.value.replace(/[\s,.]*$/, '') + ', ' : '') + ec.getAttribute('data-edchip'); ED.draft = tx.value; tx.focus(); } return; }
@@ -1774,15 +1775,28 @@ var EDMIME = { mov: 'video/quicktime', qt: 'video/quicktime', mp4: 'video/mp4', 
 function edNew(){ var k = ST.pick || '-'; ED.nw = ED.nw || {}; return ED.nw[k] = ED.nw[k] || { files: [], title: '', wish: '', up: null }; }
 function edMime(f){ var t = String(f.type || '').toLowerCase(); if (/^video\/(mp4|quicktime|webm|x-m4v|3gpp)$/.test(t)) return t; var x = (String(f.name || '').split('.').pop() || '').toLowerCase(); return EDMIME[x] || ''; }
 function edMB(n){ return n >= 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+// 📱 doc 294: an iPhone converts the chosen videos one by one before the page gets anything, shows nothing meanwhile, and drops ALL of them when one fails (WebKit, WKFileUploadPanel.mm)
+var EDIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+function edPrepOn(isRef){ if (!EDIOS) return; edPrepOff(); ED.prep = { t: Date.now(), ref: isRef, slug: ST.pick }; edNew().pickNote = ''; var bx = document.getElementById('edprepbox'); if (bx) bx.innerHTML = edPrepBox(edNew());   // drawn directly: redraws wait while the picker is open
+  ED.prep.w = setInterval(function(){ var e = document.getElementById('edprep'), P = ED.prep; if (!P) return; if (e) e.textContent = edPrepTxt(); }, 1000); }
+function edPrepOff(){ var P = ED.prep; if (P) { clearInterval(P.w); ED.prep = null; } return P ? (Date.now() - P.t) / 1000 : 0; }
+function edPrepTxt(){ var s = Math.round((Date.now() - ED.prep.t) / 1000); return (s >= 60 ? Math.floor(s / 60) + ' min ' : '') + (s % 60) + ' s'; }
+function edPrepBox(nw){
+  if (ED.prep && ED.prep.slug === ST.pick) return '<div class="stw" role="status">⏳ <b>Your iPhone is preparing the videos</b> · <span id="edprep">' + edPrepTxt() + '</span><br>It converts them one by one and shows nothing. Keep this page open. Too long? Close this message and choose 1 to 3 videos at a time.<br><button class="edchip" data-edprepx="1">Close this message</button></div>';
+  return nw.pickNote ? '<div class="stw" role="status">' + nw.pickNote + ' <button class="edchip" data-edprepx="1">OK</button></div>' : '';
+}
+function edPrepLost(sec){   // the picker closed and gave nothing: after a long wait that is the iPhone giving up, not the person
+  if (sec < 15) return ''; return '⚠️ <b>Your iPhone gave no video to the page</b> (after ' + (sec >= 60 ? Math.round(sec / 60) + ' min' : Math.round(sec) + ' s') + '). When one video cannot be converted, it drops all of them.<br>1. Choose 1 to 3 videos, wait until you see them here, then tap “Add more clips”.<br>2. Still nothing? In Photos: Share → Save to Files. Then here: Choose clips → Choose Files. No conversion, full quality.'; }
 function edNewFiles(list){
   var nw = edNew(); if (nw.up) return;
   var bad = [], files = [];
-  Array.prototype.forEach.call(list, function(f){ var m = edMime(f); if (!m) bad.push(f.name + ' (not a video)'); else if (f.size > 500 * 1048576) bad.push(f.name + ' (over 500 MB)'); else if (f.size < 1000) bad.push(f.name + ' (empty)'); else files.push(f); });
+  Array.prototype.forEach.call(list, function(f){ var m = edMime(f); if (!m) bad.push(f.name + ' (not a video)'); else if (f.size > 500 * 1048576) bad.push(f.name + ' (' + edMB(f.size) + ', over 500 MB)'); else if (f.size < 1000) bad.push(f.name + ' (empty)'); else files.push(f); });
   nw.files = nw.files.concat(files).slice(0, 12);
   var probe = files.filter(function(f){ return f.edq == null; }); (function one(){   // doc 286: small clips (WhatsApp copies) are said before the edit starts; one video at a time (doc 290: phones run out of memory)
     var f = probe.shift(); if (!f) return; f.edq = 0; try {
     var u = URL.createObjectURL(f), v = document.createElement('video'), t, end = function(){ if (!u) return; clearTimeout(t); URL.revokeObjectURL(u); u = ''; v.removeAttribute('src'); one(); }; v.preload = 'metadata'; v.muted = true; t = setTimeout(end, 5000);
     v.onloadedmetadata = function(){ f.edq = Math.min(v.videoWidth || 0, v.videoHeight || 0) || 0; end(); if (f.edq && f.edq < 1000) edRedraw(ST.pick); }; v.onerror = end; v.src = u; } catch (e) {} })();
+  if (bad.length) nw.pickNote = '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>') + (/over 500 MB/.test(bad.join()) ? '<br>Cut a long video first: Photos → Edit → drag the yellow ends → Save as new clip.' : ''); else nw.pickNote = '';
   if (bad.length) stToast('Left out: ' + bad.slice(0, 3).join(', ') + (bad.length > 3 ? '…' : ''), true);
   else if (files.length && nw.files.length === 12) stToast('12 clips at most.');
   edRedraw(ST.pick);
@@ -1794,10 +1808,10 @@ function edNewPick(kind){
     inp = document.createElement('input'); inp.type = 'file'; inp.id = isRef ? 'ednewrefpicker' : 'ednewpicker'; inp.multiple = !isRef; inp.accept = 'video/*,.mov,.mp4,.m4v,.webm';
     inp.setAttribute('aria-hidden', 'true'); inp.tabIndex = -1; inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
     document.body.appendChild(inp);
-    inp.addEventListener('change', function(){ ED.picking = false; if (inp.files && inp.files.length) { if (isRef) edNewRef(inp.files[0]); else edNewFiles(inp.files); } inp.value = ''; });
-    inp.addEventListener('cancel', function(){ ED.picking = false; });
+    inp.addEventListener('change', function(){ ED.picking = false; edPrepOff(); if (inp.files && inp.files.length) { if (isRef) edNewRef(inp.files[0]); else edNewFiles(inp.files); } inp.value = ''; });
+    inp.addEventListener('cancel', function(){ ED.picking = false; var sec = edPrepOff(); edNew().pickNote = edPrepLost(sec); edRedraw(ST.pick); });
   }
-  ED.picking = true; inp.click();
+  ED.picking = true; inp.click(); edPrepOn(isRef);
 }
 window.addEventListener('focus', function(){ if (typeof ED === 'object' && ED.picking) setTimeout(function(){ ED.picking = false; }, 4000); });
 function edNewRef(f){   // 🎞 the video whose style to copy (only its style: never its footage or words)
@@ -1839,7 +1853,7 @@ function edNewCard(d){
     else h += '<div class="muted">Keep this page open until the upload finishes. If the connection drops, it goes on by itself.</div><button class="sgo" data-ednewstop="1">Stop</button>';
   } else {
     var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
-    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button>';
+    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button><div id="edprepbox">' + edPrepBox(nw) + '</div>' + (EDIOS ? '<div class="muted">On iPhone: 1 to 3 videos at a time works best. Add more as soon as you see them here.</div>' : '');
     if (nw.files.length) h += nw.files.map(function(f){ return '<div class="ednf"><span>' + esc(f.name) + '</span><span class="muted">' + edMB(f.size) + '</span></div>'; }).join('') +
       '<div class="muted">' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' · ' + edMB(tot) + ' <button class="edchip" data-ednewclear="1">Clear</button></div>' + (nw.files.some(function(f){ return f.edq && f.edq < 1000; }) ? '<div class="muted">⚠️ ' + nw.files.filter(function(f){ return f.edq && f.edq < 1000; }).length + ' of these clips are small copies (WhatsApp makes them smaller). It works, but the close-ups are sharper with the original videos from the phone.</div>' : '');
     var tps = d.templates || [];
