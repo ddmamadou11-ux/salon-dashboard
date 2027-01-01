@@ -1166,7 +1166,7 @@ document.addEventListener('click', function(e){
       if (bq.hasAttribute('data-edbclook')) D.tlook = bq.getAttribute('data-edbclook'); }
     edRedraw(sl); return; }
   var eg = e.target.closest('[data-ednewgo]'); if (eg) { e.stopPropagation(); edNewGo(eg); return; }
-  var ek = e.target.closest('[data-ednewpick]'); if (ek) { e.stopPropagation(); edNewPick(); return; }
+  var ek = e.target.closest('[data-ednewpick]'); if (ek) { e.stopPropagation(); edNewPick(ek.getAttribute('data-ednewpick') === 'any' ? 'any' : ''); return; }
   var emr = e.target.closest('[data-ednewmore]'); if (emr) { e.stopPropagation(); edNewMore(emr.getAttribute('data-ednewmore')); return; }
   var erf = e.target.closest('[data-ednewref]'); if (erf) { e.stopPropagation(); edNewPick('ref'); return; }
   var elg = e.target.closest('[data-ednewlinkget]'); if (elg) { e.stopPropagation(); if (!elg.disabled) edNewLink(); return; }
@@ -1782,34 +1782,132 @@ function edPrepOn(isRef){ if (!EDIOS) return; edPrepOff(); ED.prep = { t: Date.n
 function edPrepOff(){ var P = ED.prep; if (P) { clearInterval(P.w); ED.prep = null; } return P ? (Date.now() - P.t) / 1000 : 0; }
 function edPrepTxt(){ var s = Math.round((Date.now() - ED.prep.t) / 1000); return (s >= 60 ? Math.floor(s / 60) + ' min ' : '') + (s % 60) + ' s'; }
 function edPrepBox(nw){
-  if (ED.prep && ED.prep.slug === ST.pick) return '<div class="stw" role="status">⏳ <b>Your iPhone is preparing the videos</b> · <span id="edprep">' + edPrepTxt() + '</span><br>It converts them one by one and shows nothing. Keep this page open. Too long? Close this message and choose 1 to 3 videos at a time.<br><button class="edchip" data-edprepx="1">Close this message</button></div>';
+  if (ED.prep && ED.prep.slug === ST.pick) return '<div class="stw" role="status">⏳ <b>Your iPhone is preparing the videos</b> · <span id="edprep">' + edPrepTxt() + '</span><br>A long video can take a minute or two. Keep this page open.<br><button class="edchip" data-edprepx="1">Close this message</button></div>';
   return nw.pickNote ? '<div class="stw" role="status">' + nw.pickNote + ' <button class="edchip" data-edprepx="1">OK</button></div>' : '';
 }
-function edPrepLost(sec){   // the picker closed and gave nothing: after a long wait that is the iPhone giving up, not the person
-  if (sec < 15) return ''; return '⚠️ <b>Your iPhone gave no video to the page</b> (after ' + (sec >= 60 ? Math.round(sec / 60) + ' min' : Math.round(sec) + ' s') + '). When one video cannot be converted, it drops all of them.<br>1. Choose 1 to 3 videos, wait until you see them here, then tap “Add more clips”.<br>2. Still nothing? In Photos: Share → Save to Files. Then here: Choose clips → Choose Files. No conversion, full quality.'; }
+function edPrepLost(sec, isRef){   // the picker closed and gave nothing: after a long wait that is the iPhone giving up, not the person
+  return sec < 15 || isRef ? '' : '⚠️ <b>Your iPhone gave no video to the page.</b> Sometimes one video blocks the others. Try this second way, it takes a little longer:<br><button class="sgo" data-ednewpick="any">📱 Choose again</button>'; }
+// ✂️ doc 296: a long video (too big to send, or many minutes) is shortened ON THE PHONE: short pieces from its start to its end, copied as they are (no new compression, seconds of work).
+// It reads only the index of the MP4 / MOV file, then builds a small file from parts of the big one. The places where it jumps are written inside (comment "jumps: …") so the editor never lets one shot run over a jump.
+var EDMAX = 500 * 1048576;
+function edCutBox(b, at, end){ var o = [], v = new DataView(b.buffer, b.byteOffset, b.byteLength); while (at + 8 <= end) { var n = v.getUint32(at), h = 8; if (n === 1) { n = v.getUint32(at + 8) * 4294967296 + v.getUint32(at + 12); h = 16; } else if (n === 0) n = end - at; if (n < h || at + n > end) break; o.push({ t: String.fromCharCode(b[at + 4], b[at + 5], b[at + 6], b[at + 7]), s: at, h: at + h, e: at + n }); at += n; } return o; }
+async function edCutIndex(f){   // the "moov" part: where every picture and sound of the video sits
+  var at = 0, top = {}; for (var i = 0; i < 400 && at + 8 <= f.size; i++) {
+    var b = new Uint8Array(await f.slice(at, at + 16).arrayBuffer()), v = new DataView(b.buffer), n = v.getUint32(0), t = String.fromCharCode(b[4], b[5], b[6], b[7]);
+    if (n === 1 && b.length >= 16) n = v.getUint32(8) * 4294967296 + v.getUint32(12); else if (n === 0) n = f.size - at; if (n < 8) break;
+    if (t === 'moof') return null; if (!top[t]) top[t] = { at: at, n: n }; at += n; }
+  if (!top.moov || top.moov.n > 90 * 1048576) return null;
+  var m = new Uint8Array(await f.slice(top.moov.at, top.moov.at + top.moov.n).arrayBuffer()), V = new DataView(m.buffer), one = function(x, t){ return edCutBox(m, x.h, x.e).filter(function(y){ return y.t === t; })[0]; };
+  var root = edCutBox(m, 0, m.length)[0], mvhd = one(root, 'mvhd'), ms = V.getUint32(mvhd.h + (m[mvhd.h] ? 20 : 12)), tracks = [];
+  edCutBox(m, root.h, root.e).forEach(function(tr){ if (tr.t !== 'trak') return; try {
+    var md = one(tr, 'mdia'), hd = one(md, 'hdlr'), kind = String.fromCharCode(m[hd.h + 8], m[hd.h + 9], m[hd.h + 10], m[hd.h + 11]); if (kind !== 'vide' && kind !== 'soun') return;
+    var tk = one(tr, 'tkhd'), mh = one(md, 'mdhd'), mi = one(md, 'minf'), st = one(mi, 'stbl'), sd = one(st, 'stsd'), x = { kind: kind, on: m[tk.h + 3] & 1, tk: tk, mh: mh, hd: hd, mi: mi, sd: sd, code: String.fromCharCode(m[sd.h + 12], m[sd.h + 13], m[sd.h + 14], m[sd.h + 15]), ts: V.getUint32(mh.h + (m[mh.h] ? 20 : 12)) };
+    var tb = function(n){ return one(st, n); }, q = tb('stsz'), i, j, k; if (!q) return; x.size = V.getUint32(q.h + 4); x.n = V.getUint32(q.h + 8); if (!x.n) return;
+    if (!x.size) { x.sizes = new Uint32Array(x.n); for (i = 0; i < x.n; i++) x.sizes[i] = V.getUint32(q.h + 12 + i * 4); }
+    else if (kind === 'soun') { var p = sd.h + 16, ver = V.getUint16(p + 8), ch = V.getUint16(p + 16), bits = V.getUint16(p + 18); x.bytes = ver === 1 ? V.getUint32(p + 36) : ver === 2 ? V.getUint32(p + 56) : x.size > 1 ? x.size : ch * bits / 8; if (!x.bytes) x.bytes = x.size; } else x.bytes = x.size;
+    q = tb('stts'); x.stts = []; for (i = 0, j = V.getUint32(q.h + 4); i < j; i++) x.stts.push([V.getUint32(q.h + 8 + i * 8), V.getUint32(q.h + 12 + i * 8)]);
+    q = tb('stco'); var q8 = tb('co64'), cn = V.getUint32((q || q8).h + 4), co = new Float64Array(cn); for (i = 0; i < cn; i++) co[i] = q ? V.getUint32(q.h + 8 + i * 4) : V.getUint32(q8.h + 8 + i * 8) * 4294967296 + V.getUint32(q8.h + 12 + i * 8);
+    q = tb('stsc'); var first = new Float64Array(cn + 1), desc = new Uint16Array(cn); for (i = 0, j = V.getUint32(q.h + 4), k = 0; i < j; i++) { var c0 = V.getUint32(q.h + 8 + i * 12) - 1, per = V.getUint32(q.h + 12 + i * 12), de = V.getUint32(q.h + 16 + i * 12), c1 = i + 1 < j ? V.getUint32(q.h + 20 + i * 12) - 1 : cn; for (; c0 < c1 && c0 < cn; c0++) { first[c0] = k; desc[c0] = de; k += per; } } first[cn] = k;
+    x.co = co; x.first = first; x.desc = desc;
+    if (kind === 'vide') { q = tb('ctts'); x.cto = new Int32Array(x.n); if (q) for (i = 0, j = V.getUint32(q.h + 4), k = 0; i < j; i++) for (var r = V.getUint32(q.h + 8 + i * 8), o = V.getInt32(q.h + 12 + i * 8); r-- && k < x.n;) x.cto[k++] = o; x.hasCto = !!q;
+      q = tb('stss'); x.keys = []; if (q) for (i = 0, j = V.getUint32(q.h + 4); i < j; i++) x.keys.push(V.getUint32(q.h + 8 + i * 4) - 1); else for (i = 0; i < x.n; i++) x.keys.push(i);
+      x.dts = new Float64Array(x.n + 1); for (i = 0, k = 0, r = 0; i < x.stts.length; i++) for (j = x.stts[i][0]; j-- && k < x.n;) { x.dts[k++] = r; r += x.stts[i][1]; } x.dts[x.n] = r; }
+    else { x.len = x.stts.reduce(function(t, y){ return t + y[0] * y[1]; }, 0); x.each = x.stts[0][1]; }
+    x.lead = 0; x.skip = 0; var ed = one(tr, 'edts'), el = ed && one(ed, 'elst'); if (el) { var w = m[el.h] ? 20 : 12; for (i = 0, j = V.getUint32(el.h + 4); i < j; i++) { var a = el.h + 8 + i * w, du = w === 20 ? V.getUint32(a) * 4294967296 + V.getUint32(a + 4) : V.getUint32(a), mt = w === 20 ? (V.getInt32(a + 8) < 0 ? -1 : V.getUint32(a + 8) * 4294967296 + V.getUint32(a + 12)) : V.getInt32(a + 4); if (mt < 0) x.lead += du / ms; else { x.skip = mt; break; } } }
+    tracks.push(x); } catch (e) {} });
+  var vid = tracks.filter(function(x){ return x.kind === 'vide'; }).sort(function(a, b){ return (b.on - a.on) || (b.n - a.n); })[0]; if (!vid || vid.keys.length < 2) return null;
+  var snd = tracks.filter(function(x){ return x.kind === 'soun' && (x.code === 'mp4a' || x.bytes); }).sort(function(a, b){ return (b.on - a.on) || ((b.code === 'mp4a') - (a.code === 'mp4a')); })[0] || null;
+  return { f: f, m: m, V: V, top: top, ms: ms, mvhd: mvhd, v: vid, a: snd, seconds: vid.dts[vid.n] / vid.ts };
+}
+function edCutRanges(x, a, b, out){   // samples a..b-1 -> parts of the file (one per chunk)
+  var lo = 0, hi = x.co.length - 1; while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (x.first[mid] <= a) lo = mid; else hi = mid - 1; }
+  for (; a < b && lo < x.co.length; lo++) { var s = x.first[lo], e = Math.min(b, x.first[lo + 1]), off = x.co[lo], i, n = 0; if (x.sizes) { for (i = s; i < a; i++) off += x.sizes[i]; for (i = a; i < e; i++) n += x.sizes[i]; } else { off += (a - s) * x.bytes; n = (e - a) * x.bytes; }
+    if (e > a) out.push({ from: off, n: n, k: e - a, d: x.desc[lo] }); a = e; }
+}
+function edCutPlan(ix, want){   // which pieces: the start (the "before"), the end (the result) and short pieces at equal steps between them
+  var v = ix.v, T = ix.seconds, P = 4, n = Math.max(3, Math.floor((want - 6) / P)), ks = v.keys, at = function(s){ var g = s * v.ts, lo = 0, hi = ks.length - 1; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (v.dts[ks[m]] <= g + 1) lo = m; else hi = m - 1; } return lo; }, out = [], last = -1;
+  for (var i = 0; i < n; i++) { var len = i === n - 1 ? P + 4 : i ? P : P + 2, s = i === n - 1 ? T - len : i * (T - P - 4) / (n - 1), k = Math.max(at(s), last); if (v.dts[ks[k]] / v.ts < s - 2 && ks[k + 1] && i < n - 1) k++;
+    var e = k + 1; while (e < ks.length && v.dts[ks[e]] / v.ts < Math.min(T, v.dts[ks[k]] / v.ts + len - 0.3)) e++; if (k >= ks.length || e <= k) continue; last = e;
+    var A = ks[k], B = e < ks.length ? ks[e] : v.n; if (out.length && out[out.length - 1].b === A) out[out.length - 1].b = B; else if (A < v.n) out.push({ a: A, b: B }); if (e >= ks.length) break; }
+  return out;
+}
+async function edCutFirst(ix, a){   // HEVC (iPhone): the first picture of a piece is marked as a fresh start, or players mix up the order of the pictures after a jump
+  if (!/^(hvc1|hev1|dvh1|dvhe)$/.test(ix.v.code) || !ix.v.sizes) return null; var r = []; edCutRanges(ix.v, a, a + 1, r); var b = new Uint8Array(await ix.f.slice(r[0].from, r[0].from + r[0].n).arrayBuffer()), d = new DataView(b.buffer), at = 0, hit = false;
+  while (at + 5 < b.length) { var n = d.getUint32(at); if (n < 2 || at + 4 + n > b.length) break; if (((b[at + 4] >> 1) & 63) === 21) { b[at + 4] = (b[at + 4] & 129) | 36; hit = true; } at += 4 + n; } return hit ? b : null;
+}
+async function edCutBuild(ix, pcs, name, mime){
+  var firsts = []; for (var z = 0; z < pcs.length; z++) firsts.push(z ? await edCutFirst(ix, pcs[z].a) : null);
+  var v = ix.v, a = ix.a, m = ix.m, V = ix.V, parts = [], jumps = [], vs = { dur: [], cto: [], size: [], key: [], ch: [] }, as = { n: 0, size: [], ch: [] }, base = 0, pos = 0;
+  var first = null, add = function(rs, ch){ rs.forEach(function(r){ var p = parts[parts.length - 1]; ch.push({ at: pos, k: r.k, d: r.d }); if (first) { parts.push({ mem: first, n: first.length }); if (r.n > first.length) parts.push({ from: r.from + first.length, n: r.n - first.length }); first = null; } else if (p && !p.mem && p.from + p.n === r.from) p.n += r.n; else parts.push({ from: r.from, n: r.n }); pos += r.n; }); };
+  pcs.forEach(function(p, pi){ first = firsts[pi];
+    var t0 = v.dts[p.a], pk = t0 + v.cto[p.a], rs = [], run = -1, i, kept = [];
+    for (i = p.a; i < p.b; i++) if (i === p.a || v.dts[i] + v.cto[i] > pk) kept.push(i);   // pictures shown before the first full picture need the part we left out: dropped
+    if (base) jumps.push((base / v.ts).toFixed(2) + '@' + Math.round(t0 / v.ts));
+    kept.forEach(function(s, j){ var nx = j + 1 < kept.length ? v.dts[kept[j + 1]] : v.dts[p.b]; vs.dur.push(nx - v.dts[s]); vs.cto.push(v.cto[s]); if (v.sizes) vs.size.push(v.sizes[s]); if (s === p.a || ix.keyset[s]) vs.key.push(vs.dur.length);
+      if (run < 0) run = s; if (kept[j + 1] !== s + 1) { edCutRanges(v, run, s + 1, rs); run = -1; } });
+    add(rs, vs.ch); base += v.dts[p.b] - t0;
+    if (a) { var mt = v.lead + (t0 + v.cto[pcs[0].a] - v.skip) / v.ts, A0 = Math.max(0, Math.round(((mt - a.lead) * a.ts + a.skip) / a.each)), need = Math.round(base / v.ts * a.ts / a.each) - as.n, tot = a.n; if (a.len < a.n * a.each) tot = Math.floor(a.len / a.each); var A1 = Math.min(tot, A0 + Math.max(0, need)); rs = []; if (A1 > A0) { edCutRanges(a, A0, A1, rs); if (a.sizes) for (i = A0; i < A1; i++) as.size.push(a.sizes[i]); as.n += A1 - A0; add(rs, as.ch); } }
+  });
+  // the new index
+  var u32 = function(l){ var b = new Uint8Array(l.length * 4), d = new DataView(b.buffer); l.forEach(function(x, i){ if (x < 0) d.setInt32(i * 4, x); else d.setUint32(i * 4, x); }); return b; };
+  var box = function(t){ var ps = Array.prototype.slice.call(arguments, 1), n = 8 + ps.reduce(function(s, p){ return s + p.length; }, 0), b = new Uint8Array(n), k = 8; new DataView(b.buffer).setUint32(0, n); for (var i = 0; i < 4; i++) b[4 + i] = t.charCodeAt(i); ps.forEach(function(p){ b.set(p, k); k += p.length; }); return b; };
+  var copy = function(b){ return m.slice(b.s, b.e); }, runs = function(l){ var o = []; l.forEach(function(x){ var p = o.length; if (p && o[p - 1] === x) o[p - 2]++; else o.push(1, x); }); return [0, o.length / 2].concat(o); };
+  var put = function(b, h, o1, o0, val){ var c = copy(b), d = new DataView(c.buffer), k = h - b.s; if (c[k]) { d.setUint32(k + o1, Math.floor(val / 4294967296)); d.setUint32(k + o1 + 4, val >>> 0); } else d.setUint32(k + o0, val); return c; };
+  var mdur = Math.round(base / v.ts * ix.ms), ftyp = ix.top.ftyp ? null : new Uint8Array(0);
+  var make = function(off){
+    var trak = function(x, s, n, dur, cto0){
+      var sc = [], lp = 0; s.ch.forEach(function(c, i){ if (c.k !== lp || c.d !== sc[sc.length - 1]) { sc.push(i + 1, c.k, c.d); lp = c.k; } });
+      var big = []; s.ch.forEach(function(c){ var p = c.at + off; big.push(Math.floor(p / 4294967296), p >>> 0); });
+      var tb = [copy(x.sd), box('stts', u32(x.kind === 'vide' ? runs(s.dur) : [0, 1, n, x.each]))]; if (x.kind === 'vide') { if (x.hasCto) { var c = u32(runs(s.cto)); if (s.cto.some(function(y){ return y < 0; })) c[0] = 1; tb.push(box('ctts', c)); } tb.push(box('stss', u32([0, s.key.length].concat(s.key)))); }
+      tb.push(box('stsc', u32([0, sc.length / 3].concat(sc))), box('stsz', u32(x.sizes ? [0, 0, n].concat(s.size) : [0, x.size, n])), box('co64', u32([0, s.ch.length].concat(big))));
+      var inf = edCutBox(m, x.mi.h, x.mi.e).filter(function(b){ return b.t !== 'stbl'; }).map(copy); inf.push(box.apply(null, ['stbl'].concat(tb)));
+      return box('trak', put(x.tk, x.tk.h, 28, 20, mdur), box('edts', box('elst', u32([0, 1, mdur, cto0, 65536]))), box('mdia', put(x.mh, x.mh.h, 24, 16, dur), copy(x.hd), box.apply(null, ['minf'].concat(inf)))); };
+    var txt = 'jumps:' + jumps.join(' '), cm = new Uint8Array(4 + txt.length); cm[0] = txt.length >> 8; cm[1] = txt.length & 255; cm[2] = 0x55; cm[3] = 0xc4; for (var i = 0; i < txt.length; i++) cm[4 + i] = txt.charCodeAt(i);
+    var all = ['moov', put(ix.mvhd, ix.mvhd.h, 24, 16, mdur), trak(v, vs, vs.dur.length, base, Math.max(0, vs.cto[0]))]; if (a && as.n) all.push(trak(a, as, as.n, as.n * a.each, 0)); all.push(box('udta', box('\u00a9cmt', cm))); return box.apply(null, all); };
+  var head = ix.top.ftyp ? ix.top.ftyp.n : 0, len = make(0).length, moov = make(head + len + 16), mh = new Uint8Array(16), d = new DataView(mh.buffer); d.setUint32(0, 1); mh.set([109, 100, 97, 116], 4); d.setUint32(8, Math.floor((pos + 16) / 4294967296)); d.setUint32(12, (pos + 16) >>> 0);
+  var bl = []; if (head) bl.push(ix.f.slice(ix.top.ftyp.at, ix.top.ftyp.at + head)); bl.push(moov, mh); parts.forEach(function(p){ bl.push(p.mem || ix.f.slice(p.from, p.from + p.n)); });
+  var g = new File(bl, name, { type: mime }); g.edcut = { from: ix.seconds, to: base / v.ts, n: pcs.length, size: ix.f.size }; return g;
+}
+async function edShorten(f, mime, maxSec, maxBytes){   // -> the short file, or null when this kind of file cannot be shortened here
+  var ix = await edCutIndex(f); if (!ix) return null; ix.keyset = {}; ix.v.keys.forEach(function(k){ ix.keyset[k] = 1; });
+  var tot = 0; [ix.v, ix.a].forEach(function(x){ if (!x) return; if (x.sizes) for (var i = 0; i < x.n; i++) tot += x.sizes[i]; else tot += x.n * x.bytes; });
+  var want = Math.min(maxSec, maxBytes / (tot / ix.seconds) * 0.97); if (want >= ix.seconds - 1 || want < 20) return null;
+  for (var i = 0; i < 4; i++) { var g = await edCutBuild(ix, edCutPlan(ix, want), f.name, mime); if (g.size <= maxBytes && g.edcut.to >= 8) return g; want *= 0.85 * Math.min(1, maxBytes / g.size); } return null;
+}
+function edCutSay(f){ var c = f.edcut, mi = function(x){ return x >= 90 ? Math.round(x / 60) + ' min' : Math.round(x) + ' s'; }; return c ? '<div class="muted">✂️ Long video (' + mi(c.from) + ', ' + edMB(c.size) + '): ' + c.n + ' short moments from the start to the end are sent, ' + mi(c.to) + ' in all.</div>' : ''; }
+async function edLong(big){   // too big to send whole: shortened here, nobody has to cut anything by hand
+  var slug = ST.pick, nw = edNew(), k = big.length, bad = []; nw.cutting = (nw.cutting || 0) + k; edRedraw(slug);
+  for (var i = 0; i < k; i++) { var f = big[i], g = null; try { g = await edShorten(f, edMime(f), k === 1 ? 170 : Math.max(60, 360 / k), (k === 1 ? 420 : Math.max(150, 900 / k)) * 1048576); } catch (e) {}
+    nw.cutting--; if (!g) bad.push(f.name + ' (' + edMB(f.size) + ')'); else if (nw.files.length < 12) nw.files.push(g); else bad.push(f.name + ' (12 clips at most)'); }
+  if (bad.length) nw.pickNote = (nw.pickNote ? nw.pickNote + '<br>' : '') + '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>') + '<br>It is over 500 MB and this kind of file could not be shortened here.';
+  edRedraw(slug);
+}
 function edNewFiles(list){
   var nw = edNew(); if (nw.up) return;
-  var bad = [], files = [];
-  Array.prototype.forEach.call(list, function(f){ var m = edMime(f); if (!m) bad.push(f.name + ' (not a video)'); else if (f.size > 500 * 1048576) bad.push(f.name + ' (' + edMB(f.size) + ', over 500 MB)'); else if (f.size < 1000) bad.push(f.name + ' (empty)'); else files.push(f); });
+  var bad = [], files = [], big = [];
+  Array.prototype.forEach.call(list, function(f){ var m = edMime(f); if (!m) bad.push(f.name + ' (not a video)'); else if (f.size > EDMAX) big.push(f); else if (f.size < 1000) bad.push(f.name + ' (empty)'); else files.push(f); });
   nw.files = nw.files.concat(files).slice(0, 12);
   var probe = files.filter(function(f){ return f.edq == null; }); (function one(){   // doc 286: small clips (WhatsApp copies) are said before the edit starts; one video at a time (doc 290: phones run out of memory)
     var f = probe.shift(); if (!f) return; f.edq = 0; try {
     var u = URL.createObjectURL(f), v = document.createElement('video'), t, end = function(){ if (!u) return; clearTimeout(t); URL.revokeObjectURL(u); u = ''; v.removeAttribute('src'); one(); }; v.preload = 'metadata'; v.muted = true; t = setTimeout(end, 5000);
     v.onloadedmetadata = function(){ f.edq = Math.min(v.videoWidth || 0, v.videoHeight || 0) || 0; end(); if (f.edq && f.edq < 1000) edRedraw(ST.pick); }; v.onerror = end; v.src = u; } catch (e) {} })();
-  if (bad.length) nw.pickNote = '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>') + (/over 500 MB/.test(bad.join()) ? '<br>For now, cut a long video first: Photos → Edit → drag the yellow ends → Save as new clip. 10 to 30 seconds of each step is enough.' : ''); else nw.pickNote = '';
+  if (bad.length) nw.pickNote = '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>'); else nw.pickNote = '';
   if (bad.length) stToast('Left out: ' + bad.slice(0, 3).join(', ') + (bad.length > 3 ? '…' : ''), true);
   else if (files.length && nw.files.length === 12) stToast('12 clips at most.');
+  if (big.length) edLong(big);
   edRedraw(ST.pick);
 }
 // the phone's picker can stay open for minutes; the page refreshes meanwhile, so the file box lives outside the refreshed parts and refreshes wait
 function edNewPick(kind){
-  var isRef = kind === 'ref', inp = document.getElementById(isRef ? 'ednewrefpicker' : 'ednewpicker');
+  var isRef = kind === 'ref', any = kind === 'any', pid = isRef ? 'ednewrefpicker' : any ? 'ednewanypicker' : 'ednewpicker', inp = document.getElementById(pid);
   if (!inp) {
-    inp = document.createElement('input'); inp.type = 'file'; inp.id = isRef ? 'ednewrefpicker' : 'ednewpicker'; inp.multiple = !isRef; inp.accept = 'video/*,.mov,.mp4,.m4v,.webm';
+    inp = document.createElement('input'); inp.type = 'file'; inp.id = pid; inp.multiple = !isRef;
+    // 📱 doc 296: with 'video/*' an iPhone converts every video first (4 to 22 minutes for a 10 minute video); asked for its own formats, it gives the original. 'any' = the second way, when that one gave nothing
+    if (EDIOS) { if (!any) inp.accept = 'video/quicktime,video/mp4,video/hevc,.mov,.mp4,.m4v,.hevc,.webm'; } else inp.accept = 'video/*,.mov,.mp4,.m4v,.webm';
     inp.setAttribute('aria-hidden', 'true'); inp.tabIndex = -1; inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
     document.body.appendChild(inp);
     inp.addEventListener('change', function(){ ED.picking = false; edPrepOff(); if (inp.files && inp.files.length) { if (isRef) edNewRef(inp.files[0]); else edNewFiles(inp.files); } inp.value = ''; });
-    inp.addEventListener('cancel', function(){ ED.picking = false; var sec = edPrepOff(); edNew().pickNote = edPrepLost(sec); edRedraw(ST.pick); });
+    inp.addEventListener('cancel', function(){ ED.picking = false; var sec = edPrepOff(); edNew().pickNote = edPrepLost(sec, isRef); edRedraw(ST.pick); });
   }
   ED.picking = true; inp.click(); edPrepOn(isRef);
 }
@@ -1853,8 +1951,8 @@ function edNewCard(d){
     else h += '<div class="muted">Keep this page open until the upload finishes. If the connection drops, it goes on by itself.</div><button class="sgo" data-ednewstop="1">Stop</button>';
   } else {
     var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
-    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button><div id="edprepbox">' + edPrepBox(nw) + '</div>' + (EDIOS ? '<div class="muted">📱 <b>iPhone, the way that works:</b> in Photos, select the videos → Share → Save to Files. Then here: Choose clips → <b>Choose Files</b>. Full quality, no waiting. (Photo Library often gets stuck. WhatsApp copies lose the quality.)</div>' : '');
-    if (nw.files.length) h += nw.files.map(function(f){ return '<div class="ednf"><span>' + esc(f.name) + '</span><span class="muted">' + edMB(f.size) + '</span></div>'; }).join('') +
+    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">Short or long, straight from your phone. Long videos are shortened by themselves.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button><div id="edprepbox">' + edPrepBox(nw) + '</div>' + (nw.cutting ? '<div class="stw" role="status">✂️ <b>Long video:</b> taking short moments from the start to the end…</div>' : '');;
+    if (nw.files.length) h += nw.files.map(function(f){ return '<div class="ednf"><span>' + esc(f.name) + '</span><span class="muted">' + edMB(f.size) + '</span></div>' + edCutSay(f); }).join('') +
       '<div class="muted">' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' · ' + edMB(tot) + ' <button class="edchip" data-ednewclear="1">Clear</button></div>' + (nw.files.some(function(f){ return f.edq && f.edq < 1000; }) ? '<div class="muted">⚠️ ' + nw.files.filter(function(f){ return f.edq && f.edq < 1000; }).length + ' of these clips are small copies (WhatsApp makes them smaller). It works, but the close-ups are sharper with the original videos from the phone.</div>' : '');
     var tps = d.templates || [];
     h += '</div><div class="edstep"><div class="edsth">2 · A video to copy <span>optional</span></div><div class="muted">Only its style is copied, never its footage or words.</div>';
@@ -1872,7 +1970,7 @@ function edNewCard(d){
     h += '</div><div class="edstep"><div class="edsth">3 · Music</div>' + edMusicChips(nw.music || 'auto', 'data-ednewmusic');
     h += '</div><div class="edstep"><div class="edsth">4 · What you want</div><input id="ednewtitle" maxlength="80" placeholder="Name (optional), e.g. Retwist for Aisha" value="' + esc(nw.title) + '">' +
       '<textarea id="ednewwish" maxlength="500" rows="3" placeholder="What do you want? (optional) e.g. fast cuts, white text, slow motion on the reveal, end on the salon name">' + esc(nw.wish) + '</textarea>' +
-      '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $2–3</button></div>';
+      '<button class="sgo pri" data-ednewgo="1"' + (nw.files.length && !nw.cutting ? '' : ' disabled') + '>🎬 Edit ' + (nw.files.length ? nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') : '') + ' · about $2–3</button></div>';
   }
   return h + '</div>';
 }
@@ -1939,6 +2037,7 @@ function edAwake(yes){   // the screen stays on while clips upload (when the pho
 document.addEventListener('visibilitychange', function(){ if (typeof ED === 'object' && ED.awake && !document.hidden) edAwake(true); });
 function edNewGo(sure){
   var slug = ST.pick, nw = edNew(); if (!slug || nw.up || ED.busy[slug]) return;
+  if (nw.cutting) return stToast('One moment, the long video is being shortened.', true);
   if (!nw.files.length) return stToast('Choose the clips first.', true);
   var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
   if (nw.linkBusy) return stToast('Wait until the video from the link has arrived.', true);
