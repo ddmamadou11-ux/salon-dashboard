@@ -1796,7 +1796,7 @@ function edNewFiles(list){
     var f = probe.shift(); if (!f) return; f.edq = 0; try {
     var u = URL.createObjectURL(f), v = document.createElement('video'), t, end = function(){ if (!u) return; clearTimeout(t); URL.revokeObjectURL(u); u = ''; v.removeAttribute('src'); one(); }; v.preload = 'metadata'; v.muted = true; t = setTimeout(end, 5000);
     v.onloadedmetadata = function(){ f.edq = Math.min(v.videoWidth || 0, v.videoHeight || 0) || 0; end(); if (f.edq && f.edq < 1000) edRedraw(ST.pick); }; v.onerror = end; v.src = u; } catch (e) {} })();
-  if (bad.length) nw.pickNote = '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>') + (/over 500 MB/.test(bad.join()) ? '<br>Cut a long video first: Photos → Edit → drag the yellow ends → Save as new clip.' : ''); else nw.pickNote = '';
+  if (bad.length) nw.pickNote = '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>') + (/over 500 MB/.test(bad.join()) ? '<br>For now, cut a long video first: Photos → Edit → drag the yellow ends → Save as new clip. 10 to 30 seconds of each step is enough.' : ''); else nw.pickNote = '';
   if (bad.length) stToast('Left out: ' + bad.slice(0, 3).join(', ') + (bad.length > 3 ? '…' : ''), true);
   else if (files.length && nw.files.length === 12) stToast('12 clips at most.');
   edRedraw(ST.pick);
@@ -1853,7 +1853,7 @@ function edNewCard(d){
     else h += '<div class="muted">Keep this page open until the upload finishes. If the connection drops, it goes on by itself.</div><button class="sgo" data-ednewstop="1">Stop</button>';
   } else {
     var tot = nw.files.reduce(function(t, f){ return t + f.size; }, 0);
-    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button><div id="edprepbox">' + edPrepBox(nw) + '</div>' + (EDIOS ? '<div class="muted">On iPhone: 1 to 3 videos at a time works best. Add more as soon as you see them here.</div>' : '');
+    h += '<div class="edstep"><div class="edsth">1 · Your clips</div><div class="muted">The raw clips from the phone work best, not a finished video.</div><button class="sgo edup" data-ednewpick="1">📱 ' + (nw.files.length ? 'Add more clips' : 'Choose clips') + '</button><div id="edprepbox">' + edPrepBox(nw) + '</div>' + (EDIOS ? '<div class="muted">📱 <b>iPhone, the way that works:</b> in Photos, select the videos → Share → Save to Files. Then here: Choose clips → <b>Choose Files</b>. Full quality, no waiting. (Photo Library often gets stuck. WhatsApp copies lose the quality.)</div>' : '');
     if (nw.files.length) h += nw.files.map(function(f){ return '<div class="ednf"><span>' + esc(f.name) + '</span><span class="muted">' + edMB(f.size) + '</span></div>'; }).join('') +
       '<div class="muted">' + nw.files.length + ' clip' + (nw.files.length > 1 ? 's' : '') + ' · ' + edMB(tot) + ' <button class="edchip" data-ednewclear="1">Clear</button></div>' + (nw.files.some(function(f){ return f.edq && f.edq < 1000; }) ? '<div class="muted">⚠️ ' + nw.files.filter(function(f){ return f.edq && f.edq < 1000; }).length + ' of these clips are small copies (WhatsApp makes them smaller). It works, but the close-ups are sharper with the original videos from the phone.</div>' : '');
     var tps = d.templates || [];
