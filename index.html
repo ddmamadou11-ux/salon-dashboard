@@ -1146,6 +1146,7 @@ document.addEventListener('click', function(e){
   var ep = e.target.closest('[data-edpick]'); if (ep) { e.stopPropagation(); edPick(ep); return; }
   var eq = e.target.closest('[data-edpost]'); if (eq) { e.stopPropagation(); edSendPost(eq); return; }
   var elt = e.target.closest('[data-edlinktest]'); if (elt) { e.stopPropagation(); if (!elt.disabled) edLinkTest(elt); return; }
+  var ew = e.target.closest('[data-eddl]'); if (ew) { e.stopPropagation(); edDownload(ew.getAttribute('data-eddl'), ew.getAttribute('data-name')); return; }
   var eo = e.target.closest('[data-edopen]'); if (eo) { e.stopPropagation(); ED.open = ED.open === eo.getAttribute('data-edopen') ? '' : eo.getAttribute('data-edopen'); ED.draft = ''; ED.chgMusic = ''; stDraw(); var ta = document.getElementById('edtxt'); if (ta) ta.focus(); return; }
   var ec = e.target.closest('[data-edchip]'); if (ec) { e.stopPropagation(); var tx = document.getElementById('edtxt'); if (tx) { tx.value = (tx.value ? tx.value.replace(/[\s,.]*$/, '') + ', ' : '') + ec.getAttribute('data-edchip'); ED.draft = tx.value; tx.focus(); } return; }
   var es = e.target.closest('[data-edsend]'); if (es) { e.stopPropagation(); edChange(es); return; }
@@ -2060,6 +2061,14 @@ function edVideoList(d){
   [['check', 'To check'], ['sent', 'Sent to posting']].forEach(function(g){ var L = vids.filter(function(v){ return edState(v)[2] === g[0]; }); if (L.length) h += '<div class="edsec">' + g[1] + ' · ' + L.length + '</div><div class="edlist">' + L.map(row).join('') + '</div>'; });
   return h;
 }
+// ⬇️ save a finished version (doc 293): Telegram's own save window when it has one, else the browser's download
+function edFile(v, x){ return ((String(v.title || 'video').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9 _-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'video') + ' ' + String(x.label || 'A')).slice(0, 60) + '.mp4'; }
+function edDownload(url, name){
+  var u = url.split('#')[0]; u += (u.indexOf('?') < 0 ? '?' : '&') + 'download=' + encodeURIComponent(name);
+  var plain = function(){ if (tg && tg.openLink && tg.initData) tg.openLink(u); else { var a = document.createElement('a'); a.href = u; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); } };
+  try { if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) { tg.downloadFile({ url: u, file_name: name }); return; } } catch (e) {}
+  plain();
+}
 function edVideoPage(v, d){
   var working = edBusy(v), job = v.job || {}, st = edState(v), h = '';
   var vs = v.versions && v.versions.length ? v.versions : [{ label: v.chosen || 'A', video_url: v.video_url, seconds: v.seconds, idea: '' }];
@@ -2077,6 +2086,7 @@ function edVideoPage(v, d){
   if (x.idea) h += '<div class="muted">' + esc(x.idea) + '</div>';
   if (x.video_url && !used) h += '<button class="sgo pri" data-edpick="' + esc(v.edit_id) + '" data-label="' + esc(x.label) + '"' + (working ? ' disabled' : '') + '>✅ Use ' + esc(x.label) + '</button>';
   else if (used) h += edPosting(v, d, working);
+  if (x.video_url) h += '<button class="sgo" data-eddl="' + esc(x.video_url) + '" data-name="' + esc(edFile(v, x)) + '">⬇️ Download ' + esc(x.label) + '</button>';
   if (x.video_url) h += '<button class="sgo" data-edopen="' + esc(key) + '"' + (working ? ' disabled' : '') + '>✏️ Ask the Brain for a bigger change' + (ED.open === key ? ' ▲' : '') + '</button>';
   if (ED.open === key) h += '<div class="edbox"><textarea id="edtxt" maxlength="300" rows="3" placeholder="What should change? For example: open on the car turning, keep the engine sound, text in French">' + esc(ED.draft) + '</textarea>' +
     '<div class="edchips" style="margin-top:8px">' + EDCHIPS.map(function(c){ return '<button class="edchip" data-edchip="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' +
