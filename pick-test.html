@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Video test</title>
+<style>body{margin:0;padding:22px 18px;font:17px/1.45 -apple-system,system-ui,sans-serif;background:#f6f3ee;color:#111}h1{font-size:22px;margin:0 0 6px}p{margin:0 0 16px;color:#555}label{display:block;background:#111;color:#fff;text-align:center;border-radius:14px;padding:16px;font-weight:700}input{position:absolute;width:1px;height:1px;opacity:0}#o div{background:#fff;border-radius:12px;padding:12px;margin-top:12px;word-break:break-word}</style></head><body>
+<h1>📱 Video test</h1><p>Nothing is uploaded. Tap the button, choose <b>Photo Library</b>, pick the long video and wait.</p>
+<label>Choose a video<input type="file" id="f" multiple accept="video/quicktime,video/mp4,video/hevc,.mov,.mp4,.m4v,.hevc"></label><div id="o"></div>
+<script>
+var f=document.getElementById('f'),o=document.getElementById('o'),t=0,where=/Telegram/i.test(navigator.userAgent)||window.TelegramWebviewProxy?'inside Telegram':'in the browser';
+function say(h){var d=document.createElement('div');d.innerHTML=h;o.insertBefore(d,o.firstChild)}
+function sec(){var s=Math.round((Date.now()-t)/1000);return s>=60?Math.floor(s/60)+' min '+(s%60)+' s':s+' s'}
+f.addEventListener('click',function(){t=Date.now()});
+f.addEventListener('cancel',function(){say('\u274C Nothing came after <b>'+sec()+'</b> ('+where+')')});
+f.addEventListener('change',function(){var h=Array.prototype.map.call(f.files,function(x){var s=document.createElement('span');s.textContent=x.name;return s.innerHTML+' \u00b7 '+Math.round(x.size/1048576)+' MB'}).join('<br>');say('\u2705 <b>It works</b> after '+sec()+' ('+where+')<br>'+h);f.value=''});
+</script></body></html>

@@ -1640,7 +1640,7 @@ function edBrandCard(bc){
   return h;
 }
 // 🔁 used before (doc 258): what the last videos already used; the Brain does not repeat it
-var EDHK = { teaser: 'teaser first', question: 'question', mid_action: 'mid-action', punch: 'zoom punch', as_found: 'strongest moment first' };
+var EDHK = { teaser: 'teaser first', mystery: 'mystery: close details first', question: 'question', mid_action: 'mid-action', punch: 'zoom punch', as_found: 'strongest moment first' };
 var EDMU = { made: 'song made for it', native: 'real sound', voice: '🎤 owner\'s voice', sing: 'AI song with singing', instrumental: 'AI music', trend: '🔥 trending', drop: 'Drop track', chill: 'Chill groove', vocal: 'song with singing' };
 // 📈 what worked (doc 259): the real numbers of each edit sent to posting, next to how it was made
 function edK(n){ n = Number(n); if (!isFinite(n)) return '—'; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(Math.round(n)); }
@@ -1825,7 +1825,7 @@ function edCutRanges(x, a, b, out){   // samples a..b-1 -> parts of the file (on
     if (e > a) out.push({ from: off, n: n, k: e - a, d: x.desc[lo] }); a = e; }
 }
 function edCutPlan(ix, want){   // which pieces: the start (the "before"), the end (the result) and short pieces at equal steps between them
-  var v = ix.v, T = ix.seconds, P = 4, n = Math.max(3, Math.floor((want - 6) / P)), ks = v.keys, at = function(s){ var g = s * v.ts, lo = 0, hi = ks.length - 1; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (v.dts[ks[m]] <= g + 1) lo = m; else hi = m - 1; } return lo; }, out = [], last = -1;
+  var v = ix.v, T = ix.seconds, P = 3, n = Math.max(3, Math.floor((want - 6) / P)), ks = v.keys, at = function(s){ var g = s * v.ts, lo = 0, hi = ks.length - 1; while (lo < hi) { var m = (lo + hi + 1) >> 1; if (v.dts[ks[m]] <= g + 1) lo = m; else hi = m - 1; } return lo; }, out = [], last = -1;
   for (var i = 0; i < n; i++) { var len = i === n - 1 ? P + 4 : i ? P : P + 2, s = i === n - 1 ? T - len : i * (T - P - 4) / (n - 1), k = Math.max(at(s), last); if (v.dts[ks[k]] / v.ts < s - 2 && ks[k + 1] && i < n - 1) k++;
     var e = k + 1; while (e < ks.length && v.dts[ks[e]] / v.ts < Math.min(T, v.dts[ks[k]] / v.ts + len - 0.3)) e++; if (k >= ks.length || e <= k) continue; last = e;
     var A = ks[k], B = e < ks.length ? ks[e] : v.n; if (out.length && out[out.length - 1].b === A) out[out.length - 1].b = B; else if (A < v.n) out.push({ a: A, b: B }); if (e >= ks.length) break; }
@@ -1877,7 +1877,7 @@ async function edShorten(f, mime, maxSec, maxBytes){   // -> the short file, or 
 function edCutSay(f){ var c = f.edcut, mi = function(x){ return x >= 90 ? Math.round(x / 60) + ' min' : Math.round(x) + ' s'; }; return c ? '<div class="muted">✂️ Long video (' + mi(c.from) + ', ' + edMB(c.size) + '): ' + c.n + ' short moments from the start to the end are sent, ' + mi(c.to) + ' in all.</div>' : ''; }
 async function edLong(big){   // too big to send whole: shortened here, nobody has to cut anything by hand
   var slug = ST.pick, nw = edNew(), k = big.length, bad = []; nw.cutting = (nw.cutting || 0) + k; edRedraw(slug);
-  for (var i = 0; i < k; i++) { var f = big[i], g = null; try { g = await edShorten(f, edMime(f), k === 1 ? 170 : Math.max(60, 360 / k), (k === 1 ? 420 : Math.max(150, 900 / k)) * 1048576); } catch (e) {}
+  for (var i = 0; i < k; i++) { var f = big[i], g = null; try { g = await edShorten(f, edMime(f), k === 1 ? 170 : Math.max(60, 360 / k), (k === 1 ? 480 : Math.max(150, 900 / k)) * 1048576); } catch (e) {}
     nw.cutting--; if (!g) bad.push(f.name + ' (' + edMB(f.size) + ')'); else if (nw.files.length < 12) nw.files.push(g); else bad.push(f.name + ' (12 clips at most)'); }
   if (bad.length) nw.pickNote = (nw.pickNote ? nw.pickNote + '<br>' : '') + '⚠️ <b>Left out:</b><br>' + bad.map(function(b){ return esc(b); }).join('<br>') + '<br>It is over 500 MB and this kind of file could not be shortened here.';
   edRedraw(slug);
@@ -1898,6 +1898,7 @@ function edNewFiles(list){
   edRedraw(ST.pick);
 }
 // the phone's picker can stay open for minutes; the page refreshes meanwhile, so the file box lives outside the refreshed parts and refreshes wait
+function edPickLog(way, sec, files){ try { edPost({ act: 'view', slug: ST.pick, pick_log: { way: way, seconds: Math.round(sec), got: files ? Array.prototype.map.call(files, function(f){ return { name: String(f.name).slice(0, 60), mb: Math.round(f.size / 104857.6) / 10, type: f.type }; }).slice(0, 12) : null, phone: EDIOS ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'computer' } }); } catch (e) {} }   // doc 297: so we can see why a choice gave nothing
 function edNewPick(kind){
   var isRef = kind === 'ref', any = kind === 'any', pid = isRef ? 'ednewrefpicker' : any ? 'ednewanypicker' : 'ednewpicker', inp = document.getElementById(pid);
   if (!inp) {
@@ -1906,8 +1907,8 @@ function edNewPick(kind){
     if (EDIOS) { if (!any) inp.accept = 'video/quicktime,video/mp4,video/hevc,.mov,.mp4,.m4v,.hevc,.webm'; } else inp.accept = 'video/*,.mov,.mp4,.m4v,.webm';
     inp.setAttribute('aria-hidden', 'true'); inp.tabIndex = -1; inp.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
     document.body.appendChild(inp);
-    inp.addEventListener('change', function(){ ED.picking = false; edPrepOff(); if (inp.files && inp.files.length) { if (isRef) edNewRef(inp.files[0]); else edNewFiles(inp.files); } inp.value = ''; });
-    inp.addEventListener('cancel', function(){ ED.picking = false; var sec = edPrepOff(); edNew().pickNote = edPrepLost(sec, isRef); edRedraw(ST.pick); });
+    inp.addEventListener('change', function(){ ED.picking = false; var sc = edPrepOff(); if (EDIOS) edPickLog(kind || 'clips', sc, inp.files); if (inp.files && inp.files.length) { if (isRef) edNewRef(inp.files[0]); else edNewFiles(inp.files); } inp.value = ''; });
+    inp.addEventListener('cancel', function(){ ED.picking = false; var sec = edPrepOff(); if (EDIOS && sec >= 8) edPickLog((kind || 'clips') + ': nothing came', sec, null); edNew().pickNote = edPrepLost(sec, isRef); edRedraw(ST.pick); });
   }
   ED.picking = true; inp.click(); edPrepOn(isRef);
 }
@@ -2080,7 +2081,7 @@ function edNewMore(what){   // the buttons shown when something did not arrive
 function edNewStop(){ var nw = edNew(); if (!nw.up) return; stAsk('Stop the upload? Nothing will be edited.', function(){ nw.up.stop = true; EV.watch = false; if (nw.up.xhr) nw.up.xhr.abort(); }); }
 function edCut(t, n){ t = String(t || '').replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; var c = t.slice(0, n - 1), i = c.lastIndexOf(' '); return (i > n * 0.6 ? c.slice(0, i) : c).replace(/[\s,;:.\-–]+$/, '') + '…'; }
 function edThink(v){   // what the Brain thought before cutting, and its questions
-  var t = v.think, h = '', HK = { teaser: 'a teaser of the result first', question: 'a question on screen', mid_action: 'start mid-action', punch: 'a zoom punch', as_found: 'the strongest moment first' };
+  var t = v.think, h = '', HK = { teaser: 'a teaser of the result first', mystery: 'a mystery: close details first', question: 'a question on screen', mid_action: 'start mid-action', punch: 'a zoom punch', as_found: 'the strongest moment first' };
   var D = t && t.direction, FL = { hype: '⚡ Hype', calm: '🌊 Calm', funny: '😂 Funny', satisfying: '🧘 Satisfying', emotional: '💛 Emotional' }, LO = { drop: 'the music drop', beat: 'a beat', real_sound: 'the real sound' };
   if (D && D.arc) {   // 🎬 the Director's brief (doc 237)
     var A = D.arc, hk = A.hook || {}, bd = A.build || {}, po = A.payoff || {}, en = A.end || {};
@@ -2219,7 +2220,7 @@ function edVideoPage(v, d){
     (v.trend_song.tiktok ? ' <button class="edchip" data-mulink="' + esc(v.trend_song.tiktok) + '">Listen ›</button>' : '') + '</div>';
   ask += edQuestions({ edit_id: v.edit_id, questions: (v.questions || []).filter(function(q){ return q.answer; }) });
   h += edMore(v, 'ask', '✍️ What you asked', ask);
-  var HS = { teaser: '🪝 teaser first', question: '🪝 question on screen', mid_action: '🪝 starts mid-action', punch: '🪝 zoom punch', as_found: '🪝 strongest moment first' }, rev = '';
+  var HS = { teaser: '🪝 teaser first', mystery: '🪝 mystery: close details first', question: '🪝 question on screen', mid_action: '🪝 starts mid-action', punch: '🪝 zoom punch', as_found: '🪝 strongest moment first' }, rev = '';
   var tags = [HS[x.hook_style] || '', rv && rv.overall != null ? '⭐ ' + rv.overall + '/10' + (x.fixed ? ' before the fix' : '') : '', x.fixed ? '🔧 fixed after the self-review' : '', x.drop_on_reveal ? 'drop on reveal' : ''].filter(Boolean);
   if (tags.length) rev += '<div class="muted">' + esc(tags.join(' · ')) + '</div>';
   if (rv && rv.verdict) rev += '<div class="muted">👀 ' + esc(rv.verdict) + '</div>';
