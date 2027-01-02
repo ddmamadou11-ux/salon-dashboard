@@ -184,6 +184,11 @@ function pieceOf(ref) {
 const FONTS = {
   serif: { file: 'PlayfairDisplay-SemiBold.ttf', pkg: 'playfair-display', ver: '0.4.2', path: '600SemiBold/PlayfairDisplay_600SemiBold.ttf' },
   sans: { file: 'Montserrat-SemiBold.ttf', pkg: 'montserrat', ver: '0.4.2', path: '600SemiBold/Montserrat_600SemiBold.ttf' },
+  // doc 301: pro lettering (two sizes, fonts that belong together)
+  inst: { file: 'InstrumentSerif-Regular.ttf', pkg: 'instrument-serif', ver: '0.4.1', path: '400Regular/InstrumentSerif_400Regular.ttf' },
+  insti: { file: 'InstrumentSerif-Italic.ttf', pkg: 'instrument-serif', ver: '0.4.1', path: '400Regular_Italic/InstrumentSerif_400Regular_Italic.ttf' },
+  tight5: { file: 'InterTight-Medium.ttf', pkg: 'inter-tight', ver: '0.4.2', path: '500Medium/InterTight_500Medium.ttf' },
+  tight8: { file: 'InterTight-ExtraBold.ttf', pkg: 'inter-tight', ver: '0.4.2', path: '800ExtraBold/InterTight_800ExtraBold.ttf' },
 };
 const fontTry = {};
 function fontFile(name) {
@@ -530,15 +535,18 @@ function captionEvents(words, look, font, size, y, total, W, H) {
   const [fam, k] = assFont(look === 'box' ? 'sans' : font), fs = Math.round(size * k * (look === 'box' ? 0.72 : 1));
   const up = (s) => (look === 'box' ? s : s.toUpperCase());
   const pos = `\\an5\\pos(${Math.round(W / 2)},${Math.round(y * H)})`;
+  // doc 301: clean heavy letters, no outline: a soft shade under them; the words not said yet are see-through, the one being said comes forward
+  const PF = TTF.get(path.join(WORK, 'fonts', FONTS.tight8.file)), pk = PF ? PF.k : 1.21, ps = Math.round(size * 0.92), pro = `\\fnInter Tight ExtraBold\\b0\\fs${Math.round(ps * pk)}\\fsp${round(-ps * 0.018, 1)}\\bord0\\shad0`;
+  const shade = (a, b, txt) => [[0.34, 0.16, 0.24, 0], [0.5, 0.04, 0.09, 1]].forEach(([al, bo, bl, layer]) => { const h = Math.round(255 * (1 - al)).toString(16).padStart(2, '0').toUpperCase(); ev.push({ a, b, layer, text: `{${pos}${pro}\\1c&H000000&\\3c&H000000&\\1a&H${h}&\\3a&H${h}&\\bord${Math.round(ps * bo)}\\blur${Math.round(ps * bl)}}${txt}` }); });
   groups.forEach((g, gi) => {
     const a = g[0].s, b = Math.min(total, gi + 1 < groups.length ? groups[gi + 1][0].s : g[g.length - 1].e + 0.4, g[g.length - 1].e + 0.6);
     if (look === 'karaoke') g.forEach((w, i) => {
       const wa = i ? w.s : a, wb = i + 1 < g.length ? g[i + 1].s : b;
       if (wb - wa < 0.04) return;
-      ev.push({ a: wa, b: wb, layer: 1, text: `{${pos}\\fn${fam}\\fs${fs}\\bord${Math.round(fs / 14)}\\shad0}` + g.map((x, j) => j === i ? `{\\c&H00D4FF&\\fscx112\\fscy112}${assEsc(up(x.w))}{\\c&HFFFFFF&\\fscx100\\fscy100}` : assEsc(up(x.w))).join(' ') });
+      shade(wa, wb, g.map((x) => assEsc(x.w)).join(' ')); ev.push({ a: wa, b: wb, layer: 2, text: `{${pos}${pro}\\1c&HFFFFFF&}` + g.map((x, j) => `{\\1a&H${j <= i ? '00' : '78'}&}${assEsc(x.w)}`).join(' ') });
     });
     else if (look === 'box') ev.push({ a, b, style: 'BX', text: `{${pos}\\fn${fam}\\fs${fs}\\fscx85\\fscy85\\t(0,120,\\fscx100\\fscy100)}` + assEsc(up(g.map((x) => x.w).join(' '))) });
-    else if (look === 'outline') ev.push({ a, b, text: `{${pos}\\fn${fam}\\fs${fs}\\bord${Math.round(fs / 9)}\\shad${Math.round(fs / 22)}\\4c&H80000000&\\fscx80\\fscy80\\t(0,110,\\fscx100\\fscy100)}` + assEsc(up(g.map((x) => x.w).join(' '))) });
+    else if (look === 'outline') { const t = assEsc(up(g.map((x) => x.w).join(' '))); ev.push({ a, b, layer: 0, text: `{${pos}\\fn${fam}\\fs${fs}\\1c&H000000&\\3c&H000000&\\1a&HA0&\\3a&HA0&\\bord${Math.round(fs / 14)}\\blur${Math.round(fs / 9)}\\shad0}${t}` }, { a, b, layer: 1, text: `{${pos}\\fn${fam}\\fs${fs}\\bord0\\shad0\\fad(70,0)}${t}` }); }
     else {   // neon: a soft coloured glow under crisp white letters
       const txt = assEsc(up(g.map((x) => x.w).join(' ')));
       ev.push({ a, b, layer: 0, text: `{${pos}\\fn${fam}\\fs${fs}\\c&HF03CFF&\\3c&HF03CFF&\\bord${Math.round(fs / 7)}\\blur${Math.round(fs / 6)}\\shad0\\fad(120,120)}${txt}` },
@@ -557,6 +565,74 @@ async function brightBehind(file, b, at, dur, W, H) {
     if (buf && buf.length) { let n = 0; for (const v of buf) if (v > 165) n++; worst = Math.max(worst, n / buf.length); }
   }
   return worst;
+}
+// doc 299: thin words on a busy pattern (a printed cape, a shelf) cannot be read: the calm free place wins (an empty wall)
+async function calmPlace(file, p, hT, wT, at, dur, keep) {
+  const C = [p.y + p.h / 2, 0.72, 0.16, 0.64, 0.24, 0.78, 0.11], sum = C.map(() => 0); let n = 0;
+  for (const q of [0.2, 0.5, 0.85]) {
+    const buf = await new Promise((ok) => execFile('ffmpeg', ['-v', 'error', '-ss', String(round(at + dur * q, 3)), '-i', file, '-frames:v', '1', '-vf', 'scale=180:320,format=gray', '-f', 'rawvideo', '-'], { timeout: 20000, encoding: 'buffer', maxBuffer: 1 << 20 }, (e, o) => ok(e ? null : o)));
+    if (!buf || buf.length < 57600) continue;
+    n++; const x0 = Math.round((0.5 - wT / 2) * 180), x1 = Math.round((0.5 + wT / 2) * 180);
+    C.forEach((c, i) => { let t = 0, m = 0; for (let y = Math.max(0, Math.round((c - hT / 2) * 320)); y < Math.min(319, Math.round((c + hT / 2) * 320)); y++) for (let x = x0; x < Math.min(179, x1); x++) { const o = y * 180 + x; t += Math.abs(buf[o] - buf[o + 1]) + Math.abs(buf[o] - buf[o + 180]); m++; } sum[i] += t / Math.max(1, m); });
+  }
+  if (!n) return null;
+  const R = keep.filter((r) => r.a < at + dur - 0.05 && r.b > at + 0.05), on = (c) => R.reduce((m, r) => Math.max(m, Math.max(0, Math.min(0.5 + wT / 2, r.x + r.w) - Math.max(0.5 - wT / 2, r.x)) * Math.max(0, Math.min(c + hT / 2, r.y + r.h) - Math.max(c - hT / 2, r.y)) / (wT * hT)), 0);
+  const B = sum.map((v) => v / n), free = C.map((c, i) => ({ c, b: B[i], i })).filter((z) => z.i && on(z.c) < 0.06).sort((x, y) => x.b - y.b)[0];
+  return { now: round(B[0], 1), to: B[0] > 26 && free && free.b < B[0] * 0.5 ? free.c - p.h / 2 : null, best: free ? [round(free.c, 2), round(free.b, 1)] : null };
+}
+// ---------------------------------------------------------------- doc 301: pro lettering: the small words in a light line, the words that count huge, sized to the width with the font's own measures
+const TTF = new Map();
+function ttf(file) {
+  if (TTF.has(file)) return TTF.get(file);
+  const b = fs.readFileSync(file), T = {}; for (let i = 0, n = b.readUInt16BE(4); i < n; i++) { const o = 12 + i * 16; T[b.toString('latin1', o, o + 4)] = b.readUInt32BE(o + 8); }
+  const upm = b.readUInt16BE(T.head + 18), nh = b.readUInt16BE(T.hhea + 34), O = T['OS/2'], up = b.readUInt16BE(O + 74) / upm, dn = b.readUInt16BE(O + 76) / upm, cap = b.readUInt16BE(O) >= 2 ? b.readInt16BE(O + 88) / upm : 0.7;
+  let map = null; for (let i = 0, n = b.readUInt16BE(T.cmap + 2); i < n; i++) { const s = T.cmap + b.readUInt32BE(T.cmap + 4 + i * 8 + 4); if (b.readUInt16BE(s) === 4) { map = s; break; } }
+  const gid = (c) => { if (map == null || c > 0xFFFF) return 0; const sc = b.readUInt16BE(map + 6); for (let i = 0; i < sc; i += 2) { if (c > b.readUInt16BE(map + 14 + i)) continue; const st = b.readUInt16BE(map + 16 + sc + i); if (c < st) return 0; const d = b.readUInt16BE(map + 16 + 2 * sc + i), r0 = map + 16 + 3 * sc + i, r = b.readUInt16BE(r0); if (!r) return (c + d) & 0xFFFF; const g = b.readUInt16BE(r0 + r + 2 * (c - st)); return g ? (g + d) & 0xFFFF : 0; } return 0; };
+  const o = { up, dn, k: up + dn, cap, has: (s) => Array.from(s).every((ch) => ch === ' ' || gid(ch.codePointAt(0)) > 0), width: (s) => Array.from(s).reduce((t, ch) => t + b.readUInt16BE(T.hmtx + Math.min(gid(ch.codePointAt(0)), nh - 1) * 4) / upm, 0) };
+  TTF.set(file, o); return o;
+}
+const SMALL_W = /^(a|an|the|of|to|for|in|on|at|by|with|from|and|or|is|are|was|it|its|this|that|these|those|my|your|our|his|her|their|i|you|we|he|they|one|just|so|did|do|does|can|will|has|have|had|be|not|me|him|us|them|she's|here|there|now|how|what|when|where|why|who|le|la|les|l|un|une|des|du|de|d|et|ou|est|a|au|aux|en|dans|sur|avec|pour|par|ce|cette|ces|ton|ta|tes|votre|vos|mon|ma|mes|nos|notre|qui|que|comment|el|los|las|una|y|con|para|tu|su|mi|por)$/i;
+// "Wait for the back view" -> "wait for the" small, "back view" big; "Everyone stopped for this one" -> "Everyone stopped" big, "for this one" small under it; a name alone is all big
+function splitWords(text) {
+  const w = text.replace(/\s+([?!:;,.])/g, '\u00A0$1').split(' ').filter(Boolean), bare = (x) => x.replace(/[^\p{L}\p{N}]/gu, ''); if (w.length < 2 || (w.length === 2 && !w.some((x) => SMALL_W.test(bare(x))))) return { pre: [], big: w, post: [] };
+  const runs = []; let r = null; w.forEach((x, i) => { if (SMALL_W.test(bare(x))) { r = null; return; } if (!r) runs.push(r = [i, i]); else r[1] = i; if (/[,;:.!?]$/.test(x)) r = null; });
+  if (!runs.length) return { pre: w.slice(0, -1), big: w.slice(-1), post: [] };
+  const len = (a, z) => w.slice(a, z + 1).join(' ').length; runs.forEach((q) => { while (q[1] > q[0] && (q[1] - q[0] > 2 || len(q[0], q[1]) > 17)) q[0]++; });
+  const b = runs.reduce((m, q) => len(q[0], q[1]) >= len(m[0], m[1]) ? q : m), cut = (a) => a.map((x, i) => i === a.length - 1 ? x.replace(/[,;:]$/, '') : x);
+  return { pre: cut(w.slice(0, b[0])), big: cut(w.slice(b[0], b[1] + 1)), post: w.slice(b[1] + 1) };
+}
+const PRO = {
+  elegant: { s: 'insti', b: 'inst', sSize: [104, 78], bMax: [310, 196], bSp: -0.026, sSp: -0.01, gap: 0.22, upper: false },
+  bold: { s: 'insti', b: 'anton', sSize: [112, 82], bMax: [330, 200], bSp: -0.004, sSp: -0.01, gap: 0.17, upper: true },
+  clean: { s: 'tight5', b: 'tight8', sSize: [76, 58], bMax: [226, 148], bSp: -0.032, sSp: -0.025, gap: 0.16, upper: false },
+};
+const PRO_FAM = { insti: 'Instrument Serif\\i1', inst: 'Instrument Serif\\i0', anton: 'Anton\\i0', tight5: 'Inter Tight Medium\\i0', tight8: 'Inter Tight ExtraBold\\i0' };
+// the lines with their sizes and baselines; null when a letter is missing in the fonts (Arabic, Chinese…): then the plain way is used
+function proLayout(text, type, hook, files, W, H) {
+  const P = PRO[type], fs_ = files[P.s], fb = files[P.b]; if (!fs_ || !fb) return null; const S = ttf(fs_), B = ttf(fb), u = Math.min(W, H) / 1080, q = hook ? 0 : 1; const { pre, big, post } = splitWords(text);
+  const low = (x, i) => /^I('|\u2019|$)/.test(x) ? x : P.upper || (i === 0 && !/^[\p{Lu}]{2,}$/u.test(x)) ? x.toLowerCase() : x; const line = (a, first) => a.map((x, i) => type === 'clean' ? x : low(x, first ? i : 1)).join(' '); let sm = line(pre, true), sm2 = line(post, false), bg = big.join(' '); if (P.upper) { bg = bg.toUpperCase(); sm = sm.replace(/\bi\b/g, 'I'); sm2 = sm2.replace(/\bi\b/g, 'I'); } else if (!pre.length && type !== 'clean') bg = bg.charAt(0).toUpperCase() + bg.slice(1);
+  if (!S.has(sm + sm2) || !B.has(bg)) return null;
+  const w = (F, s, sp) => F.width(s) + sp * Array.from(s).length, room = W * (hook ? 0.86 : 0.74), fit = (l, max) => Math.min(max, room / Math.max(0.1, w(B, l, P.bSp)));
+  let L = [bg], size = fit(bg, P.bMax[q] * u); const bw = bg.split(' ');
+  if (bw.length > 1 && size < P.bMax[q] * u * 0.66) { let best = null; for (let i = 1; i < bw.length; i++) { const l = [bw.slice(0, i).join(' '), bw.slice(i).join(' ')], z = Math.min(...l.map((x) => fit(x, P.bMax[q] * u))); if (!best || z > best.z) best = { l, z }; } if (best.z > size * 1.25) { L = best.l; size = Math.min(best.z, P.bMax[q] * u * 0.9); } }
+  const out = []; let y = 0;
+  const light = (sm, first) => { let ls = [sm], z = P.sSize[q] * u; if (w(S, sm, P.sSp) * z > room) { const t = sm.split(' '); if (t.length > 5) { const m = Math.ceil(t.length / 2); ls = [t.slice(0, m).join(' '), t.slice(m).join(' ')]; } z = Math.min(z, ...ls.map((l) => room / w(S, l, P.sSp))); }
+    if (!first) y += z * (0.34 + P.gap);
+    ls.forEach((l, i) => { y += i ? z * 1.0 : S.cap * z; out.push({ t: l, f: P.s, F: S, size: z, sp: P.sSp, base: y, w: w(S, l, P.sSp) * z, small: true }); }); if (first) y += z * P.gap + size * 0.04; };
+  if (sm) light(sm, true);
+  L.forEach((l, i) => { y += i ? size * (type === 'bold' ? B.cap * 1.12 : 0.86) : size * (type === 'bold' ? B.cap : Math.max(B.cap, 0.72)); out.push({ t: l, f: P.b, F: B, size, sp: P.bSp, base: y, w: w(B, l, P.bSp) * size }); });
+  if (sm2) light(sm2, false);
+  const tail = /[gjpqy,;]/.test(out[out.length - 1].t) ? 0.2 * out[out.length - 1].size : 0.02 * size;
+  return { lines: out, h: y + tail, w: Math.max(...out.map((l) => l.w)) };
+}
+function proEvents(L, top, W, H, a, b, o) {
+  const ev = [], f = Math.round, hex = (x) => Math.round(255 * (1 - x)).toString(16).padStart(2, '0').toUpperCase();
+  L.lines.forEach((l) => { const fz = l.size * l.F.k, y = top + l.base - l.F.up * l.size, cx = W / 2 + (l.sp * l.size) / 2, late = o.hook || l.small ? 0 : 0.09, a0 = a + late;
+    const base = `\\an8\\fn${PRO_FAM[l.f]}\\b0\\fs${round(fz, 1)}\\fsp${round(l.sp * l.size, 2)}`, pos = o.hook ? `\\pos(${f(cx)},${f(y)})` : `\\move(${f(cx)},${f(y + H * 0.014)},${f(cx)},${f(y)},0,240)`, fade = o.hook ? '\\fad(0,120)' : '\\fad(160,120)';
+    const sh = (al, bo, bl, layer) => ev.push({ a: a0, b, layer, text: `{${base}\\1c&H000000&\\3c&H000000&\\1a&H${hex(al)}&\\3a&H${hex(al)}&\\bord${f(bo)}\\blur${f(bl)}\\shad0${pos}${fade}}${assEsc(l.t)}` });
+    const r = Math.max(6, l.size * 0.05), d = Math.max(0, Math.min(1, o.bright)); sh(0.10 + d * 0.15, r * 3.4, r * 5, 0); sh(0.12 + d * 0.2, r * 0.7, r * 1.6, 1);   // a soft pool of shade, never a visible shadow
+    ev.push({ a: a0, b, layer: 2, text: `{${base}\\1c${assColor(l.small ? '#FFFFFF' : o.color || '#FFFFFF', 'ffffff')}\\bord0\\shad0${o.hook ? '' : '\\blur6\\t(0,200,\\blur0)'}${pos}${fade}}${assEsc(l.t)}` }); });
+  return ev;
 }
 // one on-screen text with an animation (typewriter, slide up, bounce, scale in) and/or a look (box, neon)
 function textEvent(o, lines, fsPx, W, H, x0, boxW, sw) {
@@ -622,7 +698,7 @@ function textPlace(p, hT, a, b, keep) {
   const R = keep.filter((r) => r.a < b - 0.05 && r.b > a + 0.05); if (!R.length) return null;
   const wT = 0.72, hit = (c) => R.reduce((m, r) => { const ix = Math.max(0, Math.min(0.5 + wT / 2, r.x + r.w) - Math.max(0.5 - wT / 2, r.x)), iy = Math.max(0, Math.min(c + hT / 2, r.y + r.h) - Math.max(c - hT / 2, r.y)); return m + (ix * iy) / (wT * hT) * r.k * Math.min(1, (r.b - r.a) / Math.max(0.3, b - a)); }, 0);
   const now = p.y + p.h / 2, h0 = hit(now); if (h0 < 0.06) return null;
-  const best = [0.72, 0.16, 0.64, 0.24, 0.78].map((c, i) => [hit(c) + i * 0.012, c]).sort((x, y) => x[0] - y[0])[0];
+  const best = [0.72, 0.16, 0.64, 0.24, 0.78, 0.11].map((c, i) => [hit(c) + i * 0.012, c]).sort((x, y) => x[0] - y[0])[0];
   return best[0] < h0 - 0.05 ? best[1] - p.h / 2 : null;
 }
 function boxRect(box, sw, sh, W, H, layout) {
@@ -655,7 +731,9 @@ async function processJob(j) {
   const dir = jobDir(j.id);
   const src = path.join(dir, 'src');
   const scenes = c.scenes.map((s) => ({ ...s, duration: Number(s.duration), type: s.type || 'video' }));
-  const total = round(scenes.reduce((a, s) => a + s.duration, 0));
+  // doc 299: every cut lands exactly on a picture (30 a second), counted from the start of the video: before, each shot was rounded up and the last cuts came 0.1 s late, off the beat
+  { let acc = 0, fr = 0; scenes.forEach((s) => { acc += s.duration; const e = Math.max(fr + 1, Math.round(acc * 30)); s._n = e - fr; s.duration = s._n / 30; fr = e; }); }
+  const total = round(scenes.reduce((a, s) => a + s.duration, 0), 3);
   const hasBed = !!(c.music || c.voiceover);
   if (c.captions && c.captions.style && !['none', 'words'].includes(c.captions.style)) j.warnings.push('captions: only word-by-word captions are supported; left out');
 
@@ -710,10 +788,10 @@ async function processJob(j) {
       try { fs.linkSync(s._keep, o); } catch { fs.copyFileSync(s._keep, o); }
       if (s.pointer && isBox(s.pointer.box) && s.pointer.sw && s.pointer.sh) { const r = boxRect(s.pointer.box, Number(s.pointer.sw), Number(s.pointer.sh), W, H, s.layout), pa = Math.max(0, Number(s.pointer.at) || 0.2);
         pointers.push(Object.assign(r, { a: sceneAt + pa, b: sceneAt + Math.min(d0, pa + Math.max(0.6, Number(s.pointer.duration) || 1.5)), kind: ['circle', 'arrow', 'both'].includes(s.pointer.kind) ? s.pointer.kind : 'circle', color: s.pointer.color })); }
-      sceneAt += d0; pieces.push(o); setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length)); continue;
+      sceneAt += s.duration; pieces.push(o); setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length)); continue;
     }
     let { file, info } = files.get(s.source);
-    const d = round(s.duration, 3);
+    const d = Math.floor(s.duration * 1000 - 1) / 1000;   // a hair less than the last picture's end: exactly s._n pictures
     const tin = transitionOf(s, d);
     const tnext = transitionOf(scenes[k + 1], scenes[k + 1] ? scenes[k + 1].duration : 1);
     const out = path.join(dir, `piece${String(k).padStart(2, '0')}.mp4`);
@@ -768,6 +846,7 @@ async function processJob(j) {
       }
       vf.push(cz ? cz.filter : fitFilter(s.layout, W, H), 'setsar=1');
       const faceB = s.light && isBox(s.light.box) ? s.light.box : cz && s.zoom.part !== 'detail' && isBox(s.zoom.focus) ? s.zoom.focus : null, fr = faceB && seenAt(faceB, info, W, H, s.zoom, cz, s.layout), tr = cz && s.zoom.part === 'detail' && isBox(s.zoom.focus) ? seenAt(s.zoom.focus, info, W, H, s.zoom, cz, s.layout) : null;
+      const hd = s.face && isBox(s.face.box) ? seenAt(s.face.box, info, W, H, s.zoom, cz, s.layout) : null; if (hd) keepClear.push({ x: hd.x - 0.02, y: hd.y - 0.015, w: hd.w + 0.04, h: hd.h + 0.05, a: sceneAt, b: sceneAt + d, k: 1 });   // doc 297: the head behind a text, on every shot (a little more room below: it moves)
       if (fr) keepClear.push(Object.assign(fr, { a: sceneAt, b: sceneAt + d, k: 1 })); if (tr) keepClear.push(Object.assign(tr, { a: sceneAt, b: sceneAt + d, k: 0.6 }));
       if (L0) {
         const bx = s.light && isBox(s.light.box) ? s.light.box : null;
@@ -850,7 +929,7 @@ async function processJob(j) {
         pointers.push(Object.assign(r, { a: sceneAt + pa, b: sceneAt + Math.min(d, pa + Math.max(0.6, Math.min(3, Number(s.pointer.duration) || 1.5))), kind: ['circle', 'arrow', 'both'].includes(s.pointer.kind) ? s.pointer.kind : 'circle', color: s.pointer.color }));
       }
     }
-    sceneAt += d;
+    sceneAt += s.duration;
     if (tin && TPREV.has(tin.kind)) await prevPass(out, pieces[k - 1] || null, tin, W, H, dir, k).catch((e) => j.warnings.push(`scene ${k + 1}: ${tin.kind} left out (${String(e.message).slice(0, 80)})`));
     pieces.push(out);
     setStep(j, `scene ${k + 1} of ${scenes.length}`, 20 + Math.round((55 * (k + 1)) / scenes.length));
@@ -878,9 +957,11 @@ async function processJob(j) {
   // 3. join the pieces
   setStep(j, 'joining', 77);
   const list = path.join(dir, 'list.txt');
-  fs.writeFileSync(list, pieces.map((p) => `file '${p}'`).join('\n') + '\n');
+  fs.writeFileSync(list, pieces.map((p, k) => `file '${p}'\noutpoint ${(scenes[k].duration - 0.002).toFixed(4)}\nduration ${scenes[k].duration.toFixed(5)}`).join('\n') + '\n');
   const joined = path.join(dir, 'joined.mp4');
-  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', joined], 600000);
+  await run('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list, ...pieces.flatMap((p) => ['-i', p]), '-filter_complex',
+    pieces.map((p, k) => `[${k + 1}:a:0]atrim=0:${scenes[k].duration.toFixed(5)},asetpts=PTS-STARTPTS,apad=whole_dur=${scenes[k].duration.toFixed(5)}[a${k}]`).join(';') + ';' + pieces.map((p, k) => `[a${k}]`).join('') + `concat=n=${pieces.length}:v=0:a=1[a]`,
+    '-map', '0:v:0', '-map', '[a]', '-c:v', 'copy', '-bsf:v', "setts=pts='PTS-STARTPTS':dts='DTS-STARTPTS'", '-c:a', 'aac', '-b:a', '256k', '-video_track_timescale', '30000', joined], 600000);
 
   // 4. text, music, sound effects, loudness
   setStep(j, 'finishing', 82);
@@ -890,14 +971,16 @@ async function processJob(j) {
   let li = 0;
   // fonts used by this video (Anton, the elegant serif, the clean sans), fetched once
   const fontOf = {};
-  const capLook = c.captions && c.captions.style === 'words' && CAP_LOOKS.has(c.captions.look) ? c.captions.look : null;
+  const capLook = c.captions && c.captions.style === 'words' && CAP_LOOKS.has(c.captions.look) ? c.captions.look : c.captions && c.captions.style === 'words' && !c.captions.style_override ? 'karaoke' : null;
   if (c.captions && c.captions.look && c.captions.look !== 'pop' && !capLook) j.warnings.push(`captions look "${String(c.captions.look).slice(0, 12)}" not known; the pop look is used`);
   for (const name of new Set([...(Array.isArray(c.overlays) ? c.overlays : []).map((o) => o && o.style && o.style.font), c.captions && c.captions.font, capLook && (capLook === 'box' ? 'sans' : c.captions.font || 'anton')].filter(Boolean))) {
     if (name !== 'anton' && !FONTS[name]) continue;
     fontOf[name] = await fontFile(name);
     if (!fontOf[name]) j.warnings.push(`${name} font could not be fetched; plain bold font used`);
   }
-  const anton = fontOf.anton || null;
+  const anton = fontOf.anton || null, proF = {};
+  if (capLook === 'karaoke') { const f = await fontFile('tight8'); if (f) ttf(f); }
+  for (const t of new Set((Array.isArray(c.overlays) ? c.overlays : []).map((o) => o && o.style && o.style.type).filter((t) => PRO[t]))) for (const n of [PRO[t].s, PRO[t].b]) if (!proF[n]) proF[n] = await fontFile(n);
   // word-by-word captions (T2): the speech in the edit's own sound, read by faster-whisper on this server
   const overlays = Array.isArray(c.overlays) ? c.overlays.slice() : [];
   const assEv = [];   // T4 part 2: everything drawn with libass
@@ -929,11 +1012,25 @@ async function processJob(j) {
     const fs_ = Math.max(floor, Math.round(Number(st.fontSize) || W * 0.06));
     const boxW = Math.max(0.1, Number(p.width) || 0.9) * W;
     const maxChars = Math.max(4, Math.floor((boxW * 0.95) / (fs_ * 0.58)));
+    if (PRO[st.type]) {   // doc 301
+      const t = String(o.text || '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}*]/gu, '').replace(/\s+/g, ' ').trim(), at = Number(o.start) || 0, du = Number(o.duration) || 0; let L = null;
+      try { L = t ? proLayout(t, st.type, !!st.hook, proF, W, H) : null; } catch (e) { j.warnings.push('pro lettering left out: ' + String(e.message).slice(0, 60)); }
+      if (L) { const h = L.h / H, wT = Math.min(0.92, L.w / W), q = { y: (Number(p.y) || 0) + ((Number(p.height) || 0) - h) / 2, h };
+        if (!o.fixed) { const g = keepClear.length ? textPlace(q, h * 0.96, at, at + du, keepClear) : null; if (g != null) { q.y = g; j.moved_text = (j.moved_text || 0) + 1; }
+          const m = await calmPlace(joined, q, h, wT, at, du, keepClear).catch(() => null); if (process.env.EDITOR_DEBUG_TEXT && m) j.warnings.push('text "' + t + '" ' + JSON.stringify(m)); if (m && m.to != null) { q.y = m.to; j.moved_text = (j.moved_text || 0) + 1; } }
+        q.y = Math.max(0.06, Math.min(0.86 - h, q.y));   // never under the app's own buttons
+        const br = await brightBehind(joined, { x: (W - L.w) / 2, y: q.y * H, w: L.w, h: L.h }, at, du, W, H).catch(() => 0); if (br > 0.18) j.shaded = (j.shaded || 0) + 1;
+        assEv.push(...proEvents(L, q.y * H, W, H, at, at + du, { hook: !!st.hook, color: st.color, bright: br })); continue; } }
     if (!o.fixed && !/^(BEFORE|AFTER)$/.test(String(o.text || '')) && keepClear.length && (c.overlays || []).includes(o)) { const g = textPlace({ y: Number(p.y) || 0, h: Number(p.height) || 0.1 }, Math.max(0.07, (Number(p.height) || 0.1) * 0.8), Number(o.start) || 0, (Number(o.start) || 0) + (Number(o.duration) || 0), keepClear); if (g != null) { p.y = Math.round(g * 1000) / 1000; j.moved_text = (j.moved_text || 0) + 1; } }
     const clean = String(o.text || '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/[ \t]+/g, ' ').trim();
     if (clean !== String(o.text || '').trim()) j.warnings.push('emoji left out of on-screen text');
     const lines = wrap(clean, maxChars);
     if (!lines.length) continue;
+    if (!o.fixed && !/^(BEFORE|AFTER)$/.test(String(o.text || '')) && (c.overlays || []).includes(o) && !st.background && !['box', 'neon'].includes(st.look)) {
+      const g = await calmPlace(joined, { y: Number(p.y) || 0, h: Number(p.height) || 0.1 }, Math.max(0.06, lines.length * fs_ * 1.25 / H), Math.min(0.9, Math.max(...lines.map((l) => l.length)) * fs_ * 0.62 / W), Number(o.start) || 0, Number(o.duration) || 0, keepClear).catch(() => null);
+      if (process.env.EDITOR_DEBUG_TEXT && g) j.warnings.push('text "' + clean + '" ' + JSON.stringify(g));
+      if (g && g.to != null) { p.y = Math.round(g.to * 1000) / 1000; j.moved_text = (j.moved_text || 0) + 1; }
+    }
     // 🔤 doc 292: white words on white clothes or a bright sky: looked at in the picture itself; then a soft dark shade goes behind them
     if (st.strokeWidth === 0 && !st.background && !['box', 'neon'].includes(st.look) && lumaOf(st.color) > 150) {
       const lhB = Math.round(fs_ * (Number(st.lineHeight) || 1.2)) * lines.length, wB = Math.min(boxW, Math.max(...lines.map((l) => l.length)) * fs_ * 0.66), xB = Math.round((Number(p.x) || 0) * W + (st.textAlign === 'left' ? 0 : st.textAlign === 'right' ? boxW - wB : (boxW - wB) / 2)), yB = Math.round((Number(p.y) || 0) * H + ((Number(p.height) || 0) * H - lhB) / 2);
@@ -982,7 +1079,7 @@ async function processJob(j) {
     const m = c.music;
     const mi = idx++, bedf = path.join(dir, 'bed.wav'), late = Math.max(0, Number(m.startAtSeconds) || 0), trim0 = Math.max(0, Number(m.trimStartSeconds) || 0), bt = m.beat || {};
     let bed = null;   // 🎵 doc 292: the music is really heard from start to end
-    if (!m.loop) { try { const o = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'bed.py'), files.get(m.audioUrl).file, bedf, String(trim0), String(round(Math.max(1, total - late), 3)), String(Number(bt.bpm) || 0), bt.drop != null && isFinite(Number(bt.drop)) ? String(round(Number(bt.drop) + trim0 - late, 3)) : 'null'], 120000)).trim().split('\n').pop()); if (!o.ok) throw new Error(o.error); bed = o; (o.said || []).forEach((x) => j.warnings.push('music: ' + x)); }
+    if (!m.loop) { try { const o = JSON.parse((await run(PYBIN(), ['-I', path.join(__dirname, 'bed.py'), files.get(m.audioUrl).file, bedf, String(trim0), String(round(Math.max(1, total - late), 3)), String(Number(bt.bpm) || 0), bt.drop != null && isFinite(Number(bt.drop)) ? String(round(Number(bt.drop) + trim0 - late, 3)) : 'null', String(round(late, 3))], 120000)).trim().split('\n').pop()); if (!o.ok) throw new Error(o.error); bed = o; (o.said || []).forEach((x) => j.warnings.push('music: ' + x)); }
       catch (e) { j.warnings.push('music level not checked: ' + String(e.message).slice(0, 80)); } }
     if (bed) inputs.push('-i', bedf);
     else {
@@ -991,7 +1088,7 @@ async function processJob(j) {
       inputs.push('-i', files.get(m.audioUrl).file);
     }
     const vol = m.volume !== undefined ? Number(m.volume) : 1;
-    const delay = Math.round((Number(m.startAtSeconds) || 0) * 1000);
+    const delay = bed && bed.lead > 0 ? 0 : Math.round((Number(m.startAtSeconds) || 0) * 1000);   // doc 299: the song's own calm part already fills the start
     // sound moments (doc 239): the music dips under the real sound (an engine rev, a crowd), with short fades, then comes back
     const ducks = (Array.isArray(m.duck) ? m.duck : []).map((d) => ({ a: Number(d && d.start), b: Number(d && d.end), l: Math.max(0, Math.min(1, Number(d && d.level))), f: Math.max(0.05, Math.min(1, Number(d && d.fade) || 0.2)) }))
       .filter((d) => isFinite(d.a) && isFinite(d.b) && d.b > d.a && d.a >= 0 && d.b <= total + 1 && isFinite(d.l)).slice(0, 12);

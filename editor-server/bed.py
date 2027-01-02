@@ -3,7 +3,8 @@
 - the song ends before the video: its strongest part comes back, on the beat, with a short crossfade;
 - a quiet stretch longer than about half a second is lifted, edges included, to about 5 dB under the loud part; a really silent one is filled with a strong
   part of the same song, on the beat. A short pause before the drop stays.
-Usage: bed.py <song> <out.wav> <trim> <seconds> [bpm] [drop second in the song]   Prints one JSON line."""
+- the song starts later than the video (its drop comes too early for the big moment): its own first part plays before it, on the beat: never a silent start.
+Usage: bed.py <song> <out.wav> <trim> <seconds> [bpm] [drop second in the song] [late: seconds before the song starts]   Prints one JSON line."""
 import json
 import subprocess
 import sys
@@ -29,6 +30,7 @@ def main():
     trim, need = float(sys.argv[3]), float(sys.argv[4])
     bpm = float(sys.argv[5]) if len(sys.argv) > 5 and float(sys.argv[5]) > 0 else 0.0
     drop = float(sys.argv[6]) if len(sys.argv) > 6 and sys.argv[6] not in ("", "null") else None
+    late = float(sys.argv[7]) if len(sys.argv) > 7 else 0.0
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", song, "-vn", "-ac", "2", "-ar", str(SR), "-f", "f32le", "-"], capture_output=True).stdout
     y = np.frombuffer(raw, np.float32).reshape(-1, 2).copy()
     if len(y) < SR * 2:
@@ -64,6 +66,26 @@ def main():
         f = min(len(cut), int(SR * 0.6))
         cut[-f:] *= np.linspace(1, 0, f)[:, None] ** 0.5
         said.append("the song was shorter than the video: its best part comes back")
+    lead = 0.0
+    if late > 0.05:   # ends on the last beat of a bar, so the song goes on from it without a stumble
+        bar = 240.0 / bpm if bpm else 2.0
+        x0 = int((np.ceil(late / bar - 1e-6) * bar - late) * SR)
+        m0 = int(round(late * SR))
+        stop = int(drop * SR) if drop is not None and drop * SR > SR * 2 else end
+        k = max(1, int((stop / SR) / bar))   # only the part before the drop
+        loop = y[: int(k * bar * SR)]
+        if x0 + m0 > len(loop):
+            loop = np.tile(loop, (int(np.ceil((x0 + m0) / max(1, len(loop)))) + 1, 1))
+            x0 = int(round((np.ceil(late / bar - 1e-6) * bar - late) * SR))
+        pre = loop[x0:x0 + m0].copy()
+        if len(pre) == m0 and m0 > 0:
+            f = min(int(SR * 0.05), m0 // 2)
+            pre[:f] *= np.linspace(0, 1, f)[:, None]
+            g = min(int(SR * 0.02), m0 // 2)
+            pre[-g:] *= np.linspace(1, 0.3, g)[:, None]
+            cut = np.concatenate([pre, cut])
+            lead = late
+            said.append("the song started %.1f s late: its calm part plays before it" % late)
     # quiet stretches: every part longer than a short pause, its edges included
     h2 = SR // 20
     l = level(cut.mean(1), h2, int(SR * 0.15))
@@ -120,7 +142,7 @@ def main():
     if pk > 0.98:
         cut *= 0.98 / pk
     sf.write(out, cut, SR, subtype="PCM_16")
-    print(json.dumps({"ok": True, "seconds": round(len(cut) / SR, 2), "said": said}))
+    print(json.dumps({"ok": True, "seconds": round(len(cut) / SR, 2), "lead": round(lead, 3), "said": said}))
 
 
 if __name__ == "__main__":
